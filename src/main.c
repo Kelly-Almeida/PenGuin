@@ -60,7 +60,13 @@ int main() {
             al_destroy_display(tela);
             mensError("Erro ao inicializar a biblioteca de fontes ttf\n");
         }
-        ALLEGRO_FONT *font = al_load_font("./resources/Roboto-Regular.ttf", 20, 0);
+        ALLEGRO_FONT *font_antiga = al_load_font("./resources/Roboto-Regular.ttf", 20, 0);
+        if (!font_antiga) {
+            al_destroy_timer(timer);
+            al_destroy_display(tela);
+            mensError("Não foi possível carregar a fonte!\n");
+        }
+        ALLEGRO_FONT *font = al_load_font("./resources/PressStart2P.ttf", 20, 0);
         if (!font) {
             al_destroy_timer(timer);
             al_destroy_display(tela);
@@ -285,7 +291,7 @@ int main() {
                     }
                 }
             }
-            else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES) {
+            else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES && cliente) {
                 ponto.x = evento.mouse.x;
                 ponto.y = evento.mouse.y;
 
@@ -327,7 +333,7 @@ int main() {
                     if (cliente) {
                             transpCliente(&dados, "FIMP");
                     }
-
+                    tentativas = 0;
                     round = false;
                 }
                 else if (evento.keyboard.keycode == ALLEGRO_KEY_R && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
@@ -366,7 +372,6 @@ int main() {
                 redesenhar = false;
 
                 telaPrincipal(telinha, font, dificuldades[DIFICULDADE], indice);
-                al_draw_text(font, al_map_rgb(0, 50, 255), 20, 600, 0, "Teste texto\n");
 
                 al_draw_filled_rectangle(telinha.x * 0.01, telinha.y * 0.85, telinha.x * 0.01 + 75, (telinha.y * 0.85) + 75, al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b));
                 al_draw_filled_circle(telinha.x * 0.01 + 37, telinha.y * 0.85 + 35.5, espessura / scaling, al_map_rgb(COR.r, COR.g, COR.b));
@@ -387,6 +392,7 @@ int main() {
 
     destroyFila(filaDeTracos);
     al_destroy_font(font);
+    al_destroy_font(font_antiga);
     al_destroy_bitmap(canvas);
     al_destroy_event_queue(fila_eventos);
     al_destroy_timer(timer);

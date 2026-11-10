@@ -72,6 +72,16 @@ void limparCanvas(ALLEGRO_BITMAP* canvas, COR_RGB cor,  ALLEGRO_DISPLAY* tela, F
 }
 
 
+void menuInicial(TELA telinha, ALLEGRO_FONT *font) {
+    ALLEGRO_COLOR VERDE = al_map_rgb(172, 225, 57);
+
+    al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, VERDE);
+
+    al_draw_text(font, al_map_rgb(0,50,255), 900, 50, ALLEGRO_ALIGN_CENTRE, "abs");
+
+    al_draw_filled_rounded_rectangle(telinha.x * 0.80, telinha.y*0.15,telinha.x * 0.98,telinha.y * 0.85,15,15, al_map_rgba(0,0,0,100));
+}
+
 void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice ) {
     ALLEGRO_COLOR VERDE = al_map_rgb(172, 225, 57);
     ALLEGRO_COLOR VERMELHO = al_map_rgb(255, 0, 0);
@@ -106,3 +116,4 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice ) {
 
     al_draw_filled_rounded_rectangle(telinha.x * 0.80, telinha.y*0.15,telinha.x * 0.98,telinha.y * 0.85,15,15, al_map_rgba(0,0,0,100));
 }
+
