@@ -50,6 +50,7 @@ int main() {
     al_set_window_title(tela, "PenGuin ❤️");
 
     ALLEGRO_TIMER *timer = al_create_timer(1.0 / FPS);
+    ALLEGRO_TIMER *blink = al_create_timer(0.5);
     if (!timer) {
         al_destroy_display(tela);
         return -1;
@@ -76,6 +77,7 @@ int main() {
         if (fontMaior) al_destroy_font(fontMaior);
         al_destroy_event_queue(fila_eventos);
         al_destroy_timer(timer);
+        al_destroy_timer(blink);
         al_destroy_display(tela);
         mensError("Não foi possível carregar as fontes!\n");
         return -1;
@@ -92,6 +94,7 @@ int main() {
         al_destroy_font(fontMaior);
         al_destroy_event_queue(fila_eventos);
         al_destroy_timer(timer);
+        al_destroy_timer(blink);
         al_destroy_display(tela);
         mensError("Falha ao carregar as imagens!\n");
         return -1;
@@ -100,9 +103,11 @@ int main() {
     al_register_event_source(fila_eventos, al_get_mouse_event_source());
     al_register_event_source(fila_eventos, al_get_display_event_source(tela));
     al_register_event_source(fila_eventos, al_get_timer_event_source(timer));
+    al_register_event_source(fila_eventos, al_get_timer_event_source(blink));
     al_register_event_source(fila_eventos, al_get_keyboard_event_source());
 
     al_start_timer(timer);
+    al_start_timer(blink);
 
     COR_RGB COR = PRETO;
     short espessura = 3;
@@ -203,6 +208,8 @@ int main() {
 
         limparCanvas(canvas, BRANCO, tela, filaDeTracos);
 
+        bool cursor_visivel = true;
+    
         while (tentativas != 0) {
             if (!cliente) {
                 al_lock_mutex(dados.mutex);
@@ -321,7 +328,9 @@ int main() {
             }
 
             if (evento.type == ALLEGRO_EVENT_TIMER) {
-                redesenhar = true;
+                if (evento.any.source ==  al_get_timer_event_source(timer)){redesenhar = true;}
+                if (evento.any.source ==  al_get_timer_event_source(blink)){cursor_visivel = !cursor_visivel; redesenhar = true;}
+
             }
             else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
                 if (evento.mouse.button == 1) {

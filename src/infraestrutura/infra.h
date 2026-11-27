@@ -19,4 +19,13 @@ void clearFila(FILA* filaDeTracos);
 void destroyFila(FILA* filaDeTracos);
 void undo(FILA* filaDeTracos, ALLEGRO_BITMAP* canvas, ALLEGRO_DISPLAY* tela);
 
+typedef struct {
+   float x, y, w, h;
+   ALLEGRO_USTR *texto;
+   int cursor;
+   int scroll;
+   int max_chars;
+   bool focused;
+} TextBox;
+
 #endif //TESTC_INFRA_H
