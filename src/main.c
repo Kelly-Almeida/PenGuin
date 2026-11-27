@@ -11,6 +11,7 @@
 #include "conexao/checkip.h"
 #include "conexao/adivinhador/processServer.h"
 #include "infraestrutura/infra.h"
+#include "infraestrutura/text.h"
 #include "dados/csv.h"
 #include "conexao/desenhista/processClient.h"
 #include "grafico/cores/cores.h"

@@ -15,6 +15,7 @@ add_executable(Test
 
         src/infraestrutura/infra.c
         src/infraestrutura/infra.h
+        src/infraestrutura/text.c
 
         src/grafico/graficos.c
         src/grafico/graficos.h
@@ -35,6 +36,7 @@ add_executable(Test
         src/conexao/chat/chat.h
         src/conexao/checkip.c
         src/conexao/checkip.h
+
 )
 
 add_custom_command(TARGET Test POST_BUILD
