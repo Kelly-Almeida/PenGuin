@@ -2,11 +2,13 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
+#include <string.h>
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_image.h>
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_ttf.h>
 
+#include "conexao/checkip.h"
 #include "conexao/adivinhador/processServer.h"
 #include "infraestrutura/infra.h"
 #include "dados/csv.h"
@@ -48,6 +50,33 @@ int main() {
     ALLEGRO_DISPLAY *tela = al_create_display(telinha.x, telinha.y);
     if (!tela) return -1;
     al_set_window_title(tela, "PenGuin ❤️");
+
+    /****************** Check IP *******************/
+        char ip[INET_ADDRSTRLEN];
+        int r;
+
+#ifdef _WIN32
+        WSADATA wsa;
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+            fprintf(stderr, "WSAStartup falhou\n");
+            return 1;
+        }
+#endif
+
+        r = obter_ip_ethernet(ip, sizeof(ip));
+        ip[0] = '1';
+
+#ifdef _WIN32
+        WSACleanup();
+#endif
+
+      if (r != 0) {
+          fprintf(stderr, "Nenhuma interface Ethernet com IPv4 encontrada\n");
+          fprintf(stderr, "Usando localhost...\n");
+          strcpy(ip,"127.0.0.1");
+      }
+
+      printf("IP Ethernet: %s\n", ip);
 
     ALLEGRO_TIMER *timer = al_create_timer(1.0 / FPS);
     ALLEGRO_TIMER *blink = al_create_timer(0.5);
