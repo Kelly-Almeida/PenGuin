@@ -28,7 +28,7 @@
 
 void *client(ALLEGRO_THREAD *thread, void *arg) {
     MSG_S *fila = (MSG_S *) arg;
-    MSG_C chat;
+    MSG_C *chat = fila->msg_c; // Usa o ponteiro do main, sem sobrescrever com variável local!
 
     #if !defined(_WIN32) && !defined(WIN32)
         signal(SIGPIPE, SIG_IGN);
@@ -45,95 +45,96 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
     serv_addr.sin_family = AF_INET;
     serv_addr.sin_port = htons(PORT);
 
-    ALLEGRO_THREAD *chatCliente;
-    int sock;
-
     while (!al_get_thread_should_stop(thread)) {
-        sock = socket(AF_INET, SOCK_STREAM, 0);
+        int sock = socket(AF_INET, SOCK_STREAM, 0);
         if (sock < 0) {
             printf("Erro na criacao do Socket\n");
+            al_rest(0.2);
             continue;
         }
 
         if (inet_pton(AF_INET, "127.0.0.1", &serv_addr.sin_addr) <= 0) {
             printf("Endereco invalido / nao suportado\n");
             CLOSE_SOCKET(sock);
+            al_rest(0.2);
             continue;
         }
 
         if (connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) < 0) {
             printf("Falha na conexao com o servidor\n");
             CLOSE_SOCKET(sock);
+            al_rest(0.2); // Evita 100% de uso de CPU tentando reconectar
             continue;
         }
 
         printf("Cliente conectado ao servidor!\n");
 
-            chat.contador = 0;
-            chat.evento = false;
-            chat.mutex = al_create_mutex();
-            chat.conexao = sock;
-            chat.resposta = fila->msg_c->resposta;
-            chat.finalizar = false;
-            TENT tent = {false, false};
-            chat.tent = &tent;
+        #if defined(_WIN32) || defined(WIN32)
+            u_long mode = 1;
+            ioctlsocket(sock, FIONBIO, &mode); // Configura não-bloqueante UMA vez
+        #endif
 
+        al_lock_mutex(chat->mutex);
+        chat->contador = 0;
+        chat->evento = false;
+        chat->conexao = sock;
+        chat->finalizar = false;
+        chat->tent->acertou = false;
+        chat->tent->povoado = false;
+        al_unlock_mutex(chat->mutex);
+
+        ALLEGRO_THREAD *chatCliente = al_create_thread(chatClient, chat);
+        al_start_thread(chatCliente);
+
+        while (!al_get_thread_should_stop(thread) && !chat->finalizar) {
             al_lock_mutex(fila->mutex);
-            fila->msg_c = &chat;
-            al_unlock_mutex(fila->mutex);
 
-            chatCliente = al_create_thread(chatClient, &chat);
-            al_start_thread(chatCliente);
+            while (!fila->evento && !al_get_thread_should_stop(thread) && !chat->tent->povoado && !chat->finalizar) {
+                ALLEGRO_TIMEOUT timeout;
+                al_init_timeout(&timeout, 0.1);
+                al_wait_cond_until(fila->cond, fila->mutex, &timeout);
+            }
 
-            while (!al_get_thread_should_stop(thread) && !fila->msg_c->finalizar) {
-                al_lock_mutex(fila->mutex);
-
-                while (!fila->evento && !al_get_thread_should_stop(thread) && !fila->msg_c->tent->povoado) {
-                    ALLEGRO_TIMEOUT timeout;
-                    al_init_timeout(&timeout, 0.1);
-                    al_wait_cond_until(fila->cond, fila->mutex, &timeout);
-                }
-
-                char msg_env[256] = "";
-
+            char msg_env[256] = "";
+            if (fila->evento) {
                 strncpy(msg_env, fila->msg_in, sizeof(msg_env) - 1);
                 msg_env[sizeof(msg_env) - 1] = '\0';
-
                 fila->evento = false;
-                al_unlock_mutex(fila->mutex);
+            }
+            al_unlock_mutex(fila->mutex);
 
-                if (strlen(msg_env) > 0 || fila->msg_c->tent->povoado) {
-                    char buffer_formatado[280];
+            al_lock_mutex(chat->mutex);
+            bool temTentativa = chat->tent->povoado;
+            bool acertouTent = chat->tent->acertou;
+            if (temTentativa) chat->tent->povoado = false;
+            al_unlock_mutex(chat->mutex);
 
-                    if (fila->msg_c->tent->povoado) {
-                        snprintf(buffer_formatado, sizeof(buffer_formatado), "TENT %d\n", fila->msg_c->tent->acertou);
-                        al_lock_mutex(fila->mutex);
-                        fila->msg_c->tent->povoado = false;
-                        al_unlock_mutex(fila->mutex);
-                    }else {
-                        snprintf(buffer_formatado, sizeof(buffer_formatado), "%s\n", msg_env);
-                    }
-                    int enviou = send(sock, buffer_formatado, (int)strlen(buffer_formatado), SEND_FLAGS);
-                    if (enviou <= 0) {
-                        printf("Servidor encerrou a conexao! Finalizando thread do cliente.\n");
-                        break;
-                    }
+            if (strlen(msg_env) > 0 || temTentativa) {
+                char buffer_formatado[280];
+
+                if (temTentativa) {
+                    snprintf(buffer_formatado, sizeof(buffer_formatado), "TENT %d\n", acertouTent);
+                } else {
+                    snprintf(buffer_formatado, sizeof(buffer_formatado), "%s\n", msg_env);
                 }
 
+                int enviou = send(sock, buffer_formatado, (int)strlen(buffer_formatado), SEND_FLAGS);
+                if (enviou <= 0) {
+                    printf("Servidor encerrou a conexao! Finalizando thread do cliente.\n");
+                    break;
+                }
             }
-        printf("Desconectado do servidor :P\n");
-    }
+        }
 
-    if (chatCliente) {
+        /* Limpeza garantida a cada desconexão ou fim de rodada */
         al_set_thread_should_stop(chatCliente);
         al_join_thread(chatCliente, NULL);
         al_destroy_thread(chatCliente);
-        chatCliente = NULL;
+        CLOSE_SOCKET(sock);
+
+        printf("Desconectado do servidor :P\n");
+        if (chat->finalizar) break; // Sai da thread ao finalizar a rodada
     }
-    if (chat.mutex) {
-        al_destroy_mutex(chat.mutex);
-    }
-    CLOSE_SOCKET(sock);
 
     #if defined(_WIN32) || defined(WIN32)
         WSACleanup();
@@ -141,7 +142,6 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
 
     return NULL;
 }
-
 void transpCliente(MSG_S *data, const char *msg) {
     al_lock_mutex(data->mutex);
 
@@ -160,7 +160,6 @@ void transpCliente(MSG_S *data, const char *msg) {
     al_unlock_mutex(data->mutex);
 
 }
-
 void *chatClient(ALLEGRO_THREAD *thread, void *arg) {
     MSG_C *msg = (MSG_C *)arg;
 
@@ -170,42 +169,35 @@ void *chatClient(ALLEGRO_THREAD *thread, void *arg) {
         int conexao = msg->conexao;
         al_unlock_mutex(msg->mutex);
 
-        #if defined(_WIN32) || defined(WIN32)
-                u_long mode = 1;
-                ioctlsocket(conexao, FIONBIO, &mode);
-                int receb = recv(conexao, buffer_ten, sizeof(buffer_ten) -1, 0);
-        #else
-                int receb = recv(conexao, buffer_ten, sizeof(buffer_ten) - 1, MSG_DONTWAIT);
-        #endif
+#if defined(_WIN32) || defined(WIN32)
+        int receb = recv(conexao, buffer_ten, sizeof(buffer_ten) - 1, 0);
+#else
+        int receb = recv(conexao, buffer_ten, sizeof(buffer_ten) - 1, MSG_DONTWAIT);
+#endif
 
         if (receb > 0) {
             al_lock_mutex(msg->mutex);
             buffer_ten[receb] = '\0';
-
             buffer_ten[strcspn(buffer_ten, "\r\n")] = '\0';
 
             strcpy(msg->msg_in, buffer_ten);
-            printf("%s\n", msg->msg_in);
+            strcpy(msg->msg_out, buffer_ten);
+            printf("Correios!!! %s\n", buffer_ten);
 
-
-            printf("Correios!!! %s \n", buffer_ten);
-            if (strcasecmp(msg->msg_in, msg->resposta) == 0) {
+            if (strcasecmp(msg->msg_in, "FIM") == 0) {
+                msg->finalizar = true;
+            } else if (strcasecmp(msg->msg_in, msg->resposta) == 0) {
                 printf("Acertou!\n");
                 msg->tent->acertou = true;
-            }else if (strcasecmp(msg->msg_in, "FIM") == 0) {
-                msg->finalizar = true;
-            }else {
+            } else {
                 msg->tent->acertou = false;
-
-                printf("%d\n",msg->tent->acertou);
             }
             msg->tent->povoado = true;
-
+            msg->evento = true;
             al_unlock_mutex(msg->mutex);
-        }else {
+        } else {
             al_rest(0.001);
         }
-
     }
     return NULL;
 }

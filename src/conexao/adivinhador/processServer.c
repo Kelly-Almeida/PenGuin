@@ -7,6 +7,9 @@
     #define strcasecmp _stricmp
     #include <winsock2.h>
     #include <ws2tcpip.h>
+    #include <BaseTsd.h>
+    typedef SSIZE_T ssize_t;
+    #define strtok_r strtok_s
 #else
     #include <unistd.h>
     #include <sys/socket.h>
@@ -16,9 +19,11 @@
 void *sock(ALLEGRO_THREAD *thread, void *arg) {
         MSG_S *fila = (MSG_S *)arg;
         MSG_C *chat = fila->msg_c;
+
+        al_lock_mutex(chat->mutex);
         chat->contador = 0;
         chat->evento = false;
-        chat->mutex = al_create_mutex();
+        al_unlock_mutex(chat->mutex);
 
         bool round = true;
         char bufferInfoClient[256];
@@ -111,7 +116,7 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
                              * POR HIPOTESE ALGUMA MEXA!!
                              * Se vc fazer isso vc tá fudido
                              */
-                            al_rest(0.006);
+                            al_rest(0.01);
                             al_lock_mutex(fila->mutex);
                         }
 
