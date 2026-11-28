@@ -151,7 +151,7 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice, boo
         al_draw_text(font, PRETO_PALE.cor,205, telinha.y*0.9 + 3, 0, "-");
     }
 
-
+    //retângulo do chat
     al_draw_filled_rounded_rectangle(telinha.x * 0.80, telinha.y*0.15,telinha.x * 0.98,telinha.y * 0.85,15,15, al_map_rgba(0,0,0,100));
 }
 void chatzinho(CHATM *chat, TELA telinha, int y, ALLEGRO_FONT *font) {

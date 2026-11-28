@@ -196,6 +196,23 @@ int main() {
     const struct COR ROXO_PALE     = {al_map_rgb(ROXO.r, ROXO.g, ROXO.b),           {40, 525, 200, 575}};
     const struct COR BRANCO_PALE   = {al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b),     {40, 590, 200, 640}};
 
+    /* INSERIR TELA DE ESCOLHA DE CLIENTE OU SERVIDOR */
+    bool cliente = false;
+
+    //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )
+
+    TextBox box;
+    bool cursor_visible = true;
+    ALLEGRO_USTR *last_submitted;
+    
+    if (!cliente) {
+      // void textbox_init(TextBox *tb, float x, float y, float w, float h, int max_chars);
+      textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
+      box.focused = false;
+      last_submitted = al_ustr_new("");
+    }
+
+
     /****************** Loop do jogo *******************/
     int pontuacao = 0;
 
@@ -220,8 +237,6 @@ int main() {
         dados.evento = false;
         al_unlock_mutex(dados.mutex);
 
-        /* INSERIR TELA DE ESCOLHA DE CLIENTE OU SERVIDOR */
-        bool cliente = false;
 
         if (cliente) {
             socket = al_create_thread(client, &dados);
@@ -238,9 +253,9 @@ int main() {
 
         limparCanvas(canvas, BRANCO, tela, filaDeTracos);
 
-        bool cursor_visivel = true;
     
         while (tentativas != 0) {
+
             if (!cliente) {
                 al_lock_mutex(dados.mutex);
                 if (dados.evento == 1) {
@@ -359,7 +374,7 @@ int main() {
 
             if (evento.type == ALLEGRO_EVENT_TIMER) {
                 if (evento.any.source ==  al_get_timer_event_source(timer)){redesenhar = true;}
-                if (evento.any.source ==  al_get_timer_event_source(blink)){cursor_visivel = !cursor_visivel; redesenhar = true;}
+                if (evento.any.source ==  al_get_timer_event_source(blink)){cursor_visible = !cursor_visible; redesenhar = true;}
 
             }
             else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
@@ -380,9 +395,15 @@ int main() {
                     } else if (ponto.x >= 190 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 230 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
                         espessura--;
                         if (espessura < 1) espessura = 1;
-                    }else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 ) {
-                        printf("Teclado\n");
-                        fflush(stdout);
+                    }else if (!cliente) {
+
+                      box.focused = point_in(&box, evento.mouse.x, evento.mouse.y);
+                      if (box.focused)
+                        textbox_click(&box, font, evento.mouse.x);
+                      cursor_visible = true;
+                      printf("Teclado\n");
+                      fflush(stdout);
+             /*                   
 
                         char msg_env[256];
                         if (scanf(" %254[^\n]", msg_env) == 1) {
@@ -396,6 +417,7 @@ int main() {
                             }
                             transpServer(&dadosC, msg_env);
                         }
+            */ 
                     }
 
                     ponto_canvas.x = (ponto.x - x_offset) * scaling;
@@ -460,6 +482,22 @@ int main() {
                     transpCliente(&dados, "NEWT");
                 }
             }
+
+            else if (evento.type == ALLEGRO_EVENT_KEY_CHAR){
+                  if (evento.keyboard.keycode == ALLEGRO_KEY_TAB) {
+                    box.focused = !box.focused;
+                  }
+                  else if (box.focused && textbox_key_char(&box, font, &evento.keyboard)) {
+                    al_ustr_assign(last_submitted, box.text);
+                    printf("Submitted: %s\n", al_cstr(box.text));
+                    al_ustr_truncate(box.text, 0);
+                    box.cursor = box.scroll = 0;
+                  }
+                  // restart blink so the cursor is visible while typing
+                  cursor_visible = true;
+                  al_set_timer_count(blink, 0);
+            }
+
             else if (evento.type == ALLEGRO_EVENT_KEY_DOWN) {
                 if (evento.keyboard.keycode == ALLEGRO_KEY_Q && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL)) {
                     al_save_bitmap("teste.bmp", canvas);
@@ -515,9 +553,6 @@ int main() {
                     al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
                     al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
                     al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250,200, 200, 0);
-
-                    /*Barra de texto*/
-                    al_draw_filled_rounded_rectangle( 350, telinha.y - 120, telinha.x - 300, telinha.y - 40, 15, 15, al_map_rgba(0, 0, 0, 90));
                 }
 
                 al_draw_filled_rounded_rectangle(30, 20, 250, 120, 15, 15, BRANCO_PALE.cor);
@@ -526,6 +561,11 @@ int main() {
 
 
                 chatzinho(&chat,telinha, 150, font);
+
+                if (!cliente) {
+                    textbox_draw(&box, font, cursor_visible);
+                    al_draw_ustr(font, al_map_rgb(140, 220, 140), 40, 136, 0, last_submitted);
+                }
 
                 al_flip_display();
             }
@@ -564,6 +604,12 @@ int main() {
     al_destroy_event_queue(fila_eventos);
     al_destroy_timer(timer);
     al_destroy_display(tela);
+
+    
+    if (!cliente) {
+      al_ustr_free(last_submitted);
+      textbox_destroy(&box);
+    }
 
     return 0;
 }

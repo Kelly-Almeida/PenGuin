@@ -105,15 +105,14 @@ bool textbox_key_char(TextBox *tb, const ALLEGRO_FONT *font, const ALLEGRO_KEYBO
    return submitted;
 }
 
-void textbox_draw(const TextBox *tb, const ALLEGRO_FONT *font, bool cursor_visible)
-{
+void textbox_draw(const TextBox *tb, const ALLEGRO_FONT *font, bool cursor_visible){
    const int pad = 4;
-   ALLEGRO_COLOR bg = al_map_rgb(30, 30, 40);
+   ALLEGRO_COLOR bg = al_map_rgba(0, 0, 0, 100); // cor da caixa em si 
    ALLEGRO_COLOR border = tb->focused ? al_map_rgb(120, 170, 255) : al_map_rgb(100, 100, 110);
-   ALLEGRO_COLOR fg = al_map_rgb(235, 235, 235);
+   ALLEGRO_COLOR fg = al_map_rgb(235, 235, 235); // cor do texto dentro da caixa
 
-   al_draw_filled_rectangle(tb->x, tb->y, tb->x + tb->w, tb->y + tb->h, bg);
-   al_draw_rectangle(tb->x + 0.5f, tb->y + 0.5f, tb->x + tb->w - 0.5f, tb->y + tb->h - 0.5f, border, 1);
+   al_draw_filled_rounded_rectangle(tb->x, tb->y, tb->x + tb->w, tb->y + tb->h,15,15, bg);
+   al_draw_rounded_rectangle(tb->x + 0.5f, tb->y + 0.5f, tb->x + tb->w - 0.5f, tb->y + tb->h - 0.5f,15,15, border, 1);
 
    /* Clip so long text doesn't spill outside the box. */
    int cx, cy, cw, ch;
