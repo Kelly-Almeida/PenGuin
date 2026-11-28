@@ -396,29 +396,12 @@ int main() {
                         espessura--;
                         if (espessura < 1) espessura = 1;
                     }else if (!cliente) {
-
                       box.focused = point_in(&box, evento.mouse.x, evento.mouse.y);
                       if (box.focused)
                         textbox_click(&box, font, evento.mouse.x);
                       cursor_visible = true;
-                      printf("Teclado\n");
-                      fflush(stdout);
-             /*                   
 
-                        char msg_env[256];
-                        if (scanf(" %254[^\n]", msg_env) == 1) {
-                            if (chat.quant < 3) {
-                                strcpy(chat.msg[chat.quant], msg_env);
-                                chat.quant++;
-                            } else {
-                                strcpy(chat.msg[0], chat.msg[1]);
-                                strcpy(chat.msg[1], chat.msg[2]);
-                                strcpy(chat.msg[2], msg_env);
-                            }
-                            transpServer(&dadosC, msg_env);
-                        }
-            */ 
-                    }
+                   }
 
                     ponto_canvas.x = (ponto.x - x_offset) * scaling;
                     ponto_canvas.y = (ponto.y - y_offset) * scaling;
@@ -488,10 +471,26 @@ int main() {
                     box.focused = !box.focused;
                   }
                   else if (box.focused && textbox_key_char(&box, font, &evento.keyboard)) {
+                    char msg_env[256];
+                    /* copia ANTES de limpar a caixa; al_ustr_to_buffer trunca com segurança e põe o '\0' */
+                    al_ustr_to_buffer(box.text, msg_env, sizeof(msg_env));
+
                     al_ustr_assign(last_submitted, box.text);
-                    printf("Submitted: %s\n", al_cstr(box.text));
+                    printf("Submitted: %s\n", msg_env);
                     al_ustr_truncate(box.text, 0);
                     box.cursor = box.scroll = 0;
+
+                    if (msg_env[0] != '\0') {   /* ignora mensagem vazia */
+                        if (chat.quant < 3) {
+                            strcpy(chat.msg[chat.quant], msg_env);
+                            chat.quant++;
+                        } else {
+                            strcpy(chat.msg[0], chat.msg[1]);
+                            strcpy(chat.msg[1], chat.msg[2]);
+                            strcpy(chat.msg[2], msg_env);
+                        }
+                        transpServer(&dadosC, msg_env);
+                    }
                   }
                   // restart blink so the cursor is visible while typing
                   cursor_visible = true;
