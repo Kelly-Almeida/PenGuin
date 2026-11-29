@@ -632,6 +632,10 @@ int main() {
 
             printf("Pontuacao final da rodada: %d\n", pontuacao);
             round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+            if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
+                sair = true;
+                game = false;
+            }
 
             if (!vitoria) round = false;
             quantRounds++;

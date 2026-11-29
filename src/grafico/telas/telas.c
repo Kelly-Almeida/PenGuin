@@ -370,36 +370,21 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
 
 void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
-    int tam = 0;
-    float mult = 2.0;
-    char pontuacaoChar[40];
+    char pontuacaoChar[16];
     snprintf(pontuacaoChar, sizeof(pontuacaoChar), "%d", pontuacao);
 
-    if (pontuacao != 0){
-        tam = sizeof(pontuacaoChar);
-    }
-
-    if (pontuacao >= 1000) mult = 2.5;
-
     al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
-    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2, (telinha.y/4) + 230, ALLEGRO_ALIGN_CENTRE, pontuacaoChar);
     al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Vitória");
 
 }
 
 void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
-    int tam = 0;
-    int mult = 15;
-    char pontuacaoChar[5];
+    char pontuacaoChar[16];
     snprintf(pontuacaoChar, sizeof(pontuacaoChar), "%d", pontuacao);
 
-    if (pontuacao != 0){
-        tam = sizeof(pontuacaoChar);
-    }
-
-    if (pontuacao >= 1000) mult = 20;
     al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
-    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2, (telinha.y/4) + 230, ALLEGRO_ALIGN_CENTRE, pontuacaoChar);
     al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Derrota");
 }
