@@ -142,7 +142,13 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice, boo
     al_draw_text(font, al_map_rgba(0,0,0,170),1645 - quant,50, 0, textNivel);
 
     if (cliente) {
-        al_draw_filled_rounded_rectangle(telinha.x * 0.4, -20, 200 + telinha.x * 0.5, 110,15, 15, al_map_rgba(0,0,0,90));
+        int msgLength = strlen(deck->frases[indice].ingles);
+        int menus, menos;
+        if (msgLength  > 10){ menus =200; menos = 18;}
+        else{ menus = 100;menos = 15;}
+
+
+        al_draw_filled_rounded_rectangle(telinha.x * 0.5 - menus - menos, -20, telinha.x * 0.5 + menus, 110,15, 15, al_map_rgba(0,0,0,90));
         al_draw_text(font, al_map_rgb(0,0,0), 900, 35, ALLEGRO_ALIGN_CENTRE, deck->frases[indice].ingles);
 
         al_draw_filled_rectangle(120, telinha.y*0.9, 160, 40 + telinha.y*0.9, al_map_rgba(0, 0, 0, 100));

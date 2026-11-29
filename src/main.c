@@ -181,6 +181,7 @@ int main() {
         else if (quantRounds < 5) DIFICULDADE = 1;
         else DIFICULDADE = 2;
 
+
         int indice = rand() % dificuldades[DIFICULDADE]->tamanho;
 
         TRACO *traco_novo = NULL;
