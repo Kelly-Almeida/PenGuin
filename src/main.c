@@ -20,6 +20,9 @@
 
 #define FPS 60
 
+/* Nome usado pelo cliente no placar até o servidor enviar o nome da dupla pelo socket */
+#define NOME_DUPLA_CLIENTE "Loren ipsum"
+
 int main() {
     /****************** Inicialização *******************/
     if (!al_init()) {
@@ -50,39 +53,43 @@ int main() {
     al_set_window_title(tela, "PenGuin ❤️");
 
     /****************** Check IP *******************/
-        char ip[INET_ADDRSTRLEN];
-        int r;
+    char ip[INET_ADDRSTRLEN];
+    int r;
 
 #ifdef _WIN32
-        WSADATA wsa;
-        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-            fprintf(stderr, "WSAStartup falhou\n");
-            return 1;
-        }
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        fprintf(stderr, "WSAStartup falhou\n");
+        al_destroy_display(tela);
+        return 1;
+    }
 #endif
 
-        r = obter_ip_ethernet(ip, sizeof(ip));
+    r = obter_ip_ethernet(ip, sizeof(ip));
 #ifdef _WIN32
-        WSACleanup();
+    WSACleanup();
 #endif
 
-      if (r != 0) {
-          fprintf(stderr, "Nenhuma interface Ethernet com IPv4 encontrada\n");
-          fprintf(stderr, "Usando localhost...\n");
-          strcpy(ip,"127.0.0.1");
-      }
+    if (r != 0) {
+        fprintf(stderr, "Nenhuma interface Ethernet com IPv4 encontrada\n");
+        fprintf(stderr, "Usando localhost...\n");
+        strcpy(ip, "127.0.0.1");
+    }
 
-      printf("IP Ethernet: %s\n", ip);
+    printf("IP Ethernet: %s\n", ip);
 
     ALLEGRO_TIMER *timer = al_create_timer(1.0 / FPS);
     ALLEGRO_TIMER *blink = al_create_timer(0.5);
-    if (!timer) {
+    if (!timer || !blink) {
+        if (timer) al_destroy_timer(timer);
+        if (blink) al_destroy_timer(blink);
         al_destroy_display(tela);
         return -1;
     }
 
     if (!al_install_mouse() || !al_install_keyboard()) {
         al_destroy_timer(timer);
+        al_destroy_timer(blink);
         al_destroy_display(tela);
         return -1;
     }
@@ -91,6 +98,7 @@ int main() {
     ALLEGRO_EVENT_QUEUE *fila_eventos = al_create_event_queue();
     if (!fila_eventos) {
         al_destroy_timer(timer);
+        al_destroy_timer(blink);
         al_destroy_display(tela);
         return -1;
     }
@@ -156,7 +164,7 @@ int main() {
 
     srand(time(NULL));
 
-    bool round = true, desenhar = false, redesenhar = false;
+    bool desenhar = false, redesenhar = false;
     printf("Abrindo o arquivo...!\n");
     FILE *file = fopen("resources/palavra em ingles_dicas preenchidas.csv", "r");
     if (!file) {
@@ -171,21 +179,6 @@ int main() {
 
     FILA *filaDeTracos = criarFila();
 
-    MSG_C dadosC = {0};
-    dadosC.mutex = al_create_mutex();
-    dadosC.cond  = al_create_cond();
-
-    MSG_S dados = {0};
-    dados.mutex = al_create_mutex();
-    dados.cond  = al_create_cond();
-
-    TENT tent = {0};
-    dados.msg_c = &dadosC;
-    dadosC.tent = &tent;
-    dadosC.resposta = "NADA";
-
-    ALLEGRO_THREAD *socket = NULL;
-
     const struct COR PRETO_PALE    = {al_map_rgb(PRETO.r, PRETO.g, PRETO.b),       {40, 200, 200, 250}};
     const struct COR VERMELHO_PALE = {al_map_rgb(VERMELHO.r, VERMELHO.g, VERMELHO.b), {40, 265, 200, 315}};
     const struct COR AMARELO_PALE  = {al_map_rgb(AMARELO.r, AMARELO.g, AMARELO.b),  {40, 330, 200, 380}};
@@ -194,440 +187,481 @@ int main() {
     const struct COR ROXO_PALE     = {al_map_rgb(ROXO.r, ROXO.g, ROXO.b),           {40, 525, 200, 575}};
     const struct COR BRANCO_PALE   = {al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b),     {40, 590, 200, 640}};
 
-    /****************** Tela de escolha: servidor ou cliente *******************/
-    char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
-    int escolha;
-    while (true) {
-        escolha = menuEscolha(telinha, fila_eventos, logo, ip);
-        if (escolha != 1) break;   /* servidor ou janela fechada */
+    bool game = true;
 
-        int r_ip = telaDigitarIP(telinha, fila_eventos, logo, blink,
-                                 ip_servidor, sizeof(ip_servidor));
-        if (r_ip == 1) break;                       /* IP confirmado */
-        if (r_ip == -1) { escolha = -1; break; }    /* janela fechada */
-        /* r_ip == 0: Esc, volta para o menu */
-    }
-    if (escolha == -1) round = false;   /* janela fechada no menu: pula o jogo e vai para a limpeza */
-    bool cliente = (escolha == 1);
-    if (cliente) printf("IP do servidor: %s\n", ip_servidor);
-    snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);   /* usado pela thread client() */
+    while (game) {
+        bool round = true;
 
-    //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )
+        MSG_C dadosC = {0};
+        dadosC.mutex = al_create_mutex();
+        dadosC.cond  = al_create_cond();
 
-    TextBox box;
-    bool cursor_visible = true;
-    ALLEGRO_USTR *last_submitted;
-    
-    if (!cliente) {
-      // void textbox_init(TextBox *tb, float x, float y, float w, float h, int max_chars);
-      textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
-      box.focused = false;
-      last_submitted = al_ustr_new("");
-    }
+        MSG_S dados = {0};
+        dados.mutex = al_create_mutex();
+        dados.cond  = al_create_cond();
 
+        TENT tent = {0};
+        dados.msg_c = &dadosC;
+        dadosC.tent = &tent;
+        dadosC.resposta = "NADA";
 
-    /****************** Loop do jogo *******************/
-    int pontuacao = 0;
-    bool sair = false;
-    int quantRounds = 0;
+        /****************** Tela de escolha: servidor ou cliente *******************/
+        char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
+        char nome_dupla[32] = "";                          /* nome digitado pelo servidor (placar) */
+        int escolha;
+        while (true) {
+            escolha = menuEscolha(telinha, fila_eventos, logo, ip);
+            if (escolha == -1) break;   /* janela fechada */
 
-    while (round) {
-        int DIFICULDADE;
+            int r;
+            if (escolha == 1)
+                r = telaDigitarIP(telinha, fila_eventos, logo, blink, ip_servidor, sizeof(ip_servidor));
+            else
+                r = telaNomeDupla(telinha, fila_eventos, logo, blink, nome_dupla, sizeof(nome_dupla));
 
-        if (quantRounds < 2) DIFICULDADE = 0;
-        else if (quantRounds < 5) DIFICULDADE = 1;
-        else DIFICULDADE = 2;
-
-
-        int indice = rand() % dificuldades[DIFICULDADE]->tamanho;
-
-        TRACO *traco_novo = NULL;
-        desenhar = false;
-
-        al_lock_mutex(dadosC.mutex);
-        dadosC.contador = 0;
-        dadosC.evento = false;
-        dadosC.finalizar = false;
-        dadosC.venceu = false;
-        dadosC.tent->acertou = false;
-        dadosC.tent->povoado = false;
-        dadosC.resposta = dificuldades[DIFICULDADE]->frases[indice].ingles;
-        al_unlock_mutex(dadosC.mutex);
-
-        al_lock_mutex(dados.mutex);
-        dados.contador = 0;
-        dados.evento = false;
-        al_unlock_mutex(dados.mutex);
-
-
-        if (cliente) {
-            socket = al_create_thread(client, &dados);
-        } else {
-            socket = al_create_thread(sock, &dados);
+            if (r == 1) break;                       /* confirmado */
+            if (r == -1) { escolha = -1; break; }    /* janela fechada */
+            /* r == 0: Esc, volta para o menu */
         }
 
-        al_start_thread(socket);
+        if (escolha == -1) {
+            al_destroy_mutex(dados.mutex);
+            al_destroy_cond(dados.cond);
+            al_destroy_mutex(dadosC.mutex);
+            al_destroy_cond(dadosC.cond);
+            break;
+        }
 
-        int tentativas = 3;
-        bool vitoria = false;
-        CHATM chat;
-        chat.chatzinho = false;
-        chat.quant = 0;
+        bool cliente = (escolha == 1);
+        if (cliente) printf("IP do servidor: %s\n", ip_servidor);
+        else printf("Nome da dupla: %s\n", nome_dupla);
+        snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);
 
-        limparCanvas(canvas, BRANCO, tela, filaDeTracos);
+        TextBox box;
+        bool cursor_visible = true;
 
-        while (tentativas != 0 && !vitoria) {
-            if (!cliente) {
-                al_lock_mutex(dados.mutex);
-                if (dados.evento == 1) {
-                    RESP resposta = tratamento(dados.msg_in);
+        if (!cliente) {
+            textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
+            box.focused = false;
+        }
 
-                    if (strcmp(resposta.comando, "TRSP") == 0 || strcmp(resposta.comando, "NEWP") == 0) {
-                        if (resposta.corR >= 0 && resposta.corR <= 255 &&
-                            resposta.corG >= 0 && resposta.corG <= 255 &&
-                            resposta.corB >= 0 && resposta.corB <= 255) {
+        /****************** Loop das rodadas *******************/
+        int pontuacao = 0;
+        bool sair = false;
+        int quantRounds = 0;
 
-                            if (strcmp(resposta.comando, "TRSP") == 0) {
-                                if (traco_novo != NULL) {
-                                    pushFila(filaDeTracos, traco_novo);
-                                }
-                                COR_RGB cor = {resposta.corR, resposta.corG, resposta.corB};
-                                al_set_target_bitmap(canvas);
-                                al_draw_filled_circle(resposta.p1.x, resposta.p1.y, resposta.espessura, al_map_rgb(cor.r, cor.g, cor.b));
-                                al_set_target_backbuffer(tela);
+        while (round) {
+            int DIFICULDADE;
+            if (quantRounds < 2) DIFICULDADE = 0;
+            else if (quantRounds < 5) DIFICULDADE = 1;
+            else DIFICULDADE = 2;
 
-                                traco_novo = criarTraco(cor, resposta.espessura, resposta.p1);
-                                ponto_inicial = resposta.p1;
-                            }
-                            else if (strcmp(resposta.comando, "NEWP") == 0) {
-                                if (traco_novo != NULL && resposta.p1.x >= 0 && resposta.p1.y >= 0) {
+            int indice = rand() % dificuldades[DIFICULDADE]->tamanho;
+
+            TRACO *traco_novo = NULL;
+            desenhar = false;
+
+            /* Reseta estado compartilhado antes de iniciar a thread da rodada */
+            al_lock_mutex(dadosC.mutex);
+            dadosC.contador = 0;
+            dadosC.evento = false;
+            dadosC.finalizar = false;
+            dadosC.venceu = false;
+            dadosC.conexao = -1;
+            dadosC.tent->acertou = false;
+            dadosC.tent->povoado = false;
+            dadosC.resposta = dificuldades[DIFICULDADE]->frases[indice].ingles;
+            al_unlock_mutex(dadosC.mutex);
+
+            al_lock_mutex(dados.mutex);
+            dados.contador = 0;
+            dados.evento = false;
+            al_unlock_mutex(dados.mutex);
+
+            /* Cria e inicia a thread de rede específica desta rodada */
+            ALLEGRO_THREAD *socket = NULL;
+            if (cliente) {
+                socket = al_create_thread(client, &dados);
+            } else {
+                socket = al_create_thread(sock, &dados);
+            }
+            al_start_thread(socket);
+
+            int tentativas = 3;
+            bool vitoria = false;
+            CHATM chat;
+            chat.chatzinho = false;
+            chat.quant = 0;
+
+            limparCanvas(canvas, BRANCO, tela, filaDeTracos);
+
+            while (tentativas != 0 && !vitoria) {
+                if (!cliente) {
+                    al_lock_mutex(dados.mutex);
+                    if (dados.evento == 1) {
+                        RESP resposta = tratamento(dados.msg_in);
+
+                        if (strcmp(resposta.comando, "TRSP") == 0 || strcmp(resposta.comando, "NEWP") == 0) {
+                            if (resposta.corR >= 0 && resposta.corR <= 255 &&
+                                resposta.corG >= 0 && resposta.corG <= 255 &&
+                                resposta.corB >= 0 && resposta.corB <= 255) {
+
+                                if (strcmp(resposta.comando, "TRSP") == 0) {
+                                    if (traco_novo != NULL) {
+                                        pushFila(filaDeTracos, traco_novo);
+                                    }
                                     COR_RGB cor = {resposta.corR, resposta.corG, resposta.corB};
                                     al_set_target_bitmap(canvas);
-                                    addPontos(traco_novo, resposta.p1);
-                                    desenharCirc(ponto_inicial, resposta.p1, cor, resposta.espessura);
+                                    al_draw_filled_circle(resposta.p1.x, resposta.p1.y, resposta.espessura, al_map_rgb(cor.r, cor.g, cor.b));
                                     al_set_target_backbuffer(tela);
+
+                                    traco_novo = criarTraco(cor, resposta.espessura, resposta.p1);
                                     ponto_inicial = resposta.p1;
+                                }
+                                else if (strcmp(resposta.comando, "NEWP") == 0) {
+                                    if (traco_novo != NULL && resposta.p1.x >= 0 && resposta.p1.y >= 0) {
+                                        COR_RGB cor = {resposta.corR, resposta.corG, resposta.corB};
+                                        al_set_target_bitmap(canvas);
+                                        addPontos(traco_novo, resposta.p1);
+                                        desenharCirc(ponto_inicial, resposta.p1, cor, resposta.espessura);
+                                        al_set_target_backbuffer(tela);
+                                        ponto_inicial = resposta.p1;
+                                    }
                                 }
                             }
                         }
+                        else if (strcmp(resposta.comando, "NEWT") == 0) {
+                            if (traco_novo != NULL) {
+                                pushFila(filaDeTracos, traco_novo);
+                                traco_novo = NULL;
+                            }
+                        }
+                        else if (strcmp(resposta.comando, "LIMP") == 0) {
+                            if (traco_novo != NULL) {
+                                pushFila(filaDeTracos, traco_novo);
+                                traco_novo = NULL;
+                            }
+                            limparCanvas(canvas, BRANCO, tela, filaDeTracos);
+                        }
+                        else if (strcmp(resposta.comando, "UNDO") == 0) {
+                            undo(filaDeTracos, canvas, tela);
+                        }
+                        else if (strcmp(resposta.comando, "FIMP") == 0) {
+                            round = false;
+                            tentativas = 0;
+                        }
+                        else if (strcmp(resposta.comando, "TENT") == 0) {
+                            if (resposta.acertou) {
+                                vitoria = true;
+                                printf("Acertou!!!\n");
+                                switch (tentativas) {
+                                    case 1: pontuacao += 10; break;
+                                    case 2: pontuacao += 50; break;
+                                    case 3: pontuacao += 100; break;
+                                }
+                                printf("Pontuacao: %d\n", pontuacao);
+                                transpServer(&dadosC, "FIM");
+                            } else {
+                                tentativas--;
+                                printf("Tentativas restantes: %d\n", tentativas);
+                            }
+
+                            if (tentativas == 0 && !vitoria) {
+                                transpServer(&dadosC, "FIM");
+                            }
+                        }
+
+                        dados.evento = 0;
                     }
-                    else if (strcmp(resposta.comando, "NEWT") == 0) {
+                    al_unlock_mutex(dados.mutex);
+                }
+                else {
+                    al_lock_mutex(dados.msg_c->mutex);
+
+                    if (dados.msg_c->evento) {
+                        if (chat.quant < 3) {
+                            strncpy(chat.msg[chat.quant], dados.msg_c->msg_out, 255);
+                            chat.msg[chat.quant][255] = '\0';
+                            chat.quant++;
+                        } else {
+                            strcpy(chat.msg[0], chat.msg[1]);
+                            strcpy(chat.msg[1], chat.msg[2]);
+                            strncpy(chat.msg[2], dados.msg_c->msg_out, 255);
+                            chat.msg[2][255] = '\0';
+                        }
+
+                        if (!dados.msg_c->venceu) {
+                            tentativas--;
+                        }
+                        dados.msg_c->evento = false;
+                    }
+
+                    if (dados.msg_c->finalizar) {
+                        vitoria = dados.msg_c->venceu;
+                        if (vitoria) {
+                            switch (tentativas) {
+                                case 3: pontuacao += 100; break;
+                                case 2: pontuacao += 50;  break;
+                                case 1: pontuacao += 10;  break;
+                            }
+                        }
+                        tentativas = 0;
+                        dados.msg_c->finalizar = false;
+                    }
+
+                    al_unlock_mutex(dados.msg_c->mutex);
+                }
+
+                ALLEGRO_EVENT evento;
+                bool t_evento = al_wait_for_event_timed(fila_eventos, &evento, 0.02);
+
+                if (!t_evento) {
+                    continue;
+                }
+
+                if (evento.type == ALLEGRO_EVENT_TIMER) {
+                    if (evento.any.source == al_get_timer_event_source(timer)) {
+                        redesenhar = true;
+                    }
+                    if (evento.any.source == al_get_timer_event_source(blink)) {
+                        cursor_visible = !cursor_visible;
+                        redesenhar = true;
+                    }
+                }
+                else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+                    if (evento.mouse.button == 1) {
+                        ponto.x = evento.mouse.x;
+                        ponto.y = evento.mouse.y;
+
+                        if (ponto.x >= PRETO_PALE.coordenadas[0] && ponto.x <= PRETO_PALE.coordenadas[2] && ponto.y >= PRETO_PALE.coordenadas[1] && ponto.y <= PRETO_PALE.coordenadas[3] && cliente) COR = PRETO;
+                        else if (ponto.x >= VERMELHO_PALE.coordenadas[0] && ponto.x <= VERMELHO_PALE.coordenadas[2] && ponto.y >= VERMELHO_PALE.coordenadas[1] && ponto.y <= VERMELHO_PALE.coordenadas[3] && cliente) COR = VERMELHO;
+                        else if (ponto.x >= AMARELO_PALE.coordenadas[0] && ponto.x <= AMARELO_PALE.coordenadas[2] && ponto.y >= AMARELO_PALE.coordenadas[1] && ponto.y <= AMARELO_PALE.coordenadas[3] && cliente) COR = AMARELO;
+                        else if (ponto.x >= AZUL_PALE.coordenadas[0] && ponto.x <= AZUL_PALE.coordenadas[2] && ponto.y >= AZUL_PALE.coordenadas[1] && ponto.y <= AZUL_PALE.coordenadas[3] && cliente) COR = AZUL;
+                        else if (ponto.x >= BRANCO_PALE.coordenadas[0] && ponto.x <= BRANCO_PALE.coordenadas[2] && ponto.y >= BRANCO_PALE.coordenadas[1] && ponto.y <= BRANCO_PALE.coordenadas[3] && cliente) COR = BRANCO;
+                        else if (ponto.x >= LARANJA_PALE.coordenadas[0] && ponto.x <= LARANJA_PALE.coordenadas[2] && ponto.y >= LARANJA_PALE.coordenadas[1] && ponto.y <= LARANJA_PALE.coordenadas[3] && cliente) COR = LARANJA;
+                        else if (ponto.x >= ROXO_PALE.coordenadas[0] && ponto.x <= ROXO_PALE.coordenadas[2] && ponto.y >= ROXO_PALE.coordenadas[1] && ponto.y <= ROXO_PALE.coordenadas[3] && cliente) COR = ROXO;
+                        else if (ponto.x >= 120 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 160 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
+                            espessura++;
+                            if (espessura > 10) espessura = 10;
+                        } else if (ponto.x >= 190 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 230 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
+                            espessura--;
+                            if (espessura < 1) espessura = 1;
+                        } else if (!cliente) {
+                            box.focused = point_in(&box, evento.mouse.x, evento.mouse.y);
+                            if (box.focused)
+                                textbox_click(&box, font, evento.mouse.x);
+                            cursor_visible = true;
+                        }
+
+                        ponto_canvas.x = (ponto.x - x_offset) * scaling;
+                        ponto_canvas.y = (ponto.y - y_offset) * scaling;
+
+                        if (ponto.x - x_offset >= 0 && ponto.x - x_offset <= canvas_w &&
+                            ponto.y - y_offset >= 0 && ponto.y - y_offset <= canvas_h && cliente) {
+
+                            if (traco_novo != NULL) {
+                                pushFila(filaDeTracos, traco_novo);
+                            }
+                            ponto_inicial = ponto_canvas;
+                            traco_novo = criarTraco(COR, espessura, ponto_canvas);
+                            desenhar = true;
+
+                            al_set_target_bitmap(canvas);
+                            al_draw_filled_circle(ponto_canvas.x, ponto_canvas.y, espessura, al_map_rgb(COR.r, COR.g, COR.b));
+                            al_set_target_backbuffer(tela);
+
+                            char msg_env[256];
+                            snprintf(msg_env, sizeof(msg_env), "TRSP %d %d %d %d %d %d",
+                                     ponto_canvas.x, ponto_canvas.y, espessura, COR.r, COR.g, COR.b);
+                            transpCliente(&dados, msg_env);
+                        }
+                    }
+                }
+                else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES && cliente) {
+                    ponto.x = evento.mouse.x;
+                    ponto.y = evento.mouse.y;
+
+                    ponto_canvas.x = (ponto.x - x_offset) * scaling;
+                    ponto_canvas.y = (ponto.y - y_offset) * scaling;
+
+                    if (desenhar && traco_novo) {
+                        al_set_target_bitmap(canvas);
+                        addPontos(traco_novo, ponto_canvas);
+                        desenharCirc(ponto_inicial, ponto_canvas, COR, espessura);
+                        al_set_target_backbuffer(tela);
+
+                        int dx = abs(ponto_canvas.x - ponto_inicial.x);
+                        int dy = abs(ponto_canvas.y - ponto_inicial.y);
+
+                        if (dx >= 2 || dy >= 2) {
+                            char msg_env[256];
+                            snprintf(msg_env, sizeof(msg_env), "NEWP %d %d %d %d %d %d",
+                                     ponto_canvas.x, ponto_canvas.y, espessura, COR.r, COR.g, COR.b);
+                            transpCliente(&dados, msg_env);
+
+                            ponto_inicial = ponto_canvas;
+                        }
+                    } else {
+                        ponto_inicial = ponto_canvas;
+                    }
+                }
+                else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP) {
+                    if (evento.mouse.button == 1 && desenhar && cliente) {
                         if (traco_novo != NULL) {
                             pushFila(filaDeTracos, traco_novo);
                             traco_novo = NULL;
                         }
+                        desenhar = false;
+                        transpCliente(&dados, "NEWT");
                     }
-                    else if (strcmp(resposta.comando, "LIMP") == 0) {
+                }
+                else if (evento.type == ALLEGRO_EVENT_KEY_CHAR && !cliente) {
+                    if (evento.keyboard.keycode == ALLEGRO_KEY_TAB) {
+                        box.focused = !box.focused;
+                    }
+                    else if (box.focused && textbox_key_char(&box, font, &evento.keyboard)) {
+                        char msg_env[256];
+                        al_ustr_to_buffer(box.text, msg_env, sizeof(msg_env));
+
+                        printf("Submitted: %s\n", msg_env);
+                        al_ustr_truncate(box.text, 0);
+                        box.cursor = box.scroll = 0;
+
+                        if (msg_env[0] != '\0') {
+                            if (chat.quant < 3) {
+                                strcpy(chat.msg[chat.quant], msg_env);
+                                chat.quant++;
+                            } else {
+                                strcpy(chat.msg[0], chat.msg[1]);
+                                strcpy(chat.msg[1], chat.msg[2]);
+                                strcpy(chat.msg[2], msg_env);
+                            }
+                            transpServer(&dadosC, msg_env);
+                        }
+                    }
+                    cursor_visible = true;
+                    al_set_timer_count(blink, 0);
+                }
+                else if (evento.type == ALLEGRO_EVENT_KEY_DOWN) {
+                    if (evento.keyboard.keycode == ALLEGRO_KEY_Q && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL)) {
+                        al_save_bitmap("teste.bmp", canvas);
+
+                        if (cliente) {
+                            transpCliente(&dados, "FIMP");
+                        }
+                        tentativas = 0;
+                        round = false;
+                        sair = true;
+                        game = false;
+                    }
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_R && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
                         if (traco_novo != NULL) {
                             pushFila(filaDeTracos, traco_novo);
                             traco_novo = NULL;
                         }
                         limparCanvas(canvas, BRANCO, tela, filaDeTracos);
+                        transpCliente(&dados, "LIMP");
                     }
-                    else if (strcmp(resposta.comando, "UNDO") == 0) {
-                        undo(filaDeTracos, canvas, tela);
-                    }
-                    else if (strcmp(resposta.comando, "FIMP") == 0) {
-                        round = false;
-                        tentativas = 0;
-                    }
-                    else if (strcmp(resposta.comando, "TENT") == 0) {
-                        if (resposta.acertou) {
-                            vitoria = true;
-
-                            printf("Acertou!!!\n");
-                            switch (tentativas) {
-                                case 1: pontuacao += 10; break;
-                                case 2: pontuacao += 50; break;
-                                case 3: pontuacao += 100; break;
-                            }
-                            printf("Pontuacao: %d\n", pontuacao);
-                            transpServer(&dadosC, "FIM");
-                        } else {
-                            tentativas--;
-                            printf("Tentativas restantes: %d\n", tentativas);
-                        }
-
-                        if (tentativas == 0) {
-                            transpServer(&dadosC, "FIM");
-                        }
-                    }
-
-                    dados.evento = 0;
-                }
-                al_unlock_mutex(dados.mutex);
-            }
-            else {
-
-                al_lock_mutex(dados.msg_c->mutex);
-
-                if (dados.msg_c->evento) {
-                    if (chat.quant < 3) {
-                        strncpy(chat.msg[chat.quant], dados.msg_c->msg_out, 255);
-                        chat.msg[chat.quant][255] = '\0';
-                        chat.quant++;
-                    } else {
-                        strcpy(chat.msg[0], chat.msg[1]);
-                        strcpy(chat.msg[1], chat.msg[2]);
-                        strncpy(chat.msg[2], dados.msg_c->msg_out, 255);
-                        chat.msg[2][255] = '\0';
-                    }
-
-                    if (!dados.msg_c->venceu) {
-                        tentativas--;
-                    }
-                    dados.msg_c->evento = false;
-                }
-
-                if (dados.msg_c->finalizar) {
-                    vitoria = dados.msg_c->venceu;
-                    if (vitoria) {
-                        switch (tentativas) {
-                            case 3: pontuacao += 100; break;
-                            case 2: pontuacao += 50;  break;
-                            case 1: pontuacao += 10;  break;
-                        }
-                    }
-                    tentativas = 0;
-                    dados.msg_c->finalizar = false;
-                }
-
-                al_unlock_mutex(dados.msg_c->mutex);
-            }
-
-            ALLEGRO_EVENT evento;
-            bool t_evento = al_wait_for_event_timed(fila_eventos, &evento, 0.02);
-
-            if (!t_evento) {
-                continue;
-            }
-
-            if (evento.type == ALLEGRO_EVENT_TIMER) {
-                if (evento.any.source ==  al_get_timer_event_source(timer)){redesenhar = true;}
-                if (evento.any.source ==  al_get_timer_event_source(blink)){cursor_visible = !cursor_visible; redesenhar = true;}
-
-            }
-            else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
-                if (evento.mouse.button == 1) {
-                    ponto.x = evento.mouse.x;
-                    ponto.y = evento.mouse.y;
-
-                    if (ponto.x >= PRETO_PALE.coordenadas[0] && ponto.x <= PRETO_PALE.coordenadas[2] && ponto.y >= PRETO_PALE.coordenadas[1] && ponto.y <= PRETO_PALE.coordenadas[3] && cliente) COR = PRETO;
-                    else if (ponto.x >= VERMELHO_PALE.coordenadas[0] && ponto.x <= VERMELHO_PALE.coordenadas[2] && ponto.y >= VERMELHO_PALE.coordenadas[1] && ponto.y <= VERMELHO_PALE.coordenadas[3] && cliente) COR = VERMELHO;
-                    else if (ponto.x >= AMARELO_PALE.coordenadas[0] && ponto.x <= AMARELO_PALE.coordenadas[2] && ponto.y >= AMARELO_PALE.coordenadas[1] && ponto.y <= AMARELO_PALE.coordenadas[3] && cliente) COR = AMARELO;
-                    else if (ponto.x >= AZUL_PALE.coordenadas[0] && ponto.x <= AZUL_PALE.coordenadas[2] && ponto.y >= AZUL_PALE.coordenadas[1] && ponto.y <= AZUL_PALE.coordenadas[3] && cliente) COR = AZUL;
-                    else if (ponto.x >= BRANCO_PALE.coordenadas[0] && ponto.x <= BRANCO_PALE.coordenadas[2] && ponto.y >= BRANCO_PALE.coordenadas[1] && ponto.y <= BRANCO_PALE.coordenadas[3] && cliente) COR = BRANCO;
-                    else if (ponto.x >= LARANJA_PALE.coordenadas[0] && ponto.x <= LARANJA_PALE.coordenadas[2] && ponto.y >= LARANJA_PALE.coordenadas[1] && ponto.y <= LARANJA_PALE.coordenadas[3] && cliente) COR = LARANJA;
-                    else if (ponto.x >= ROXO_PALE.coordenadas[0] && ponto.x <= ROXO_PALE.coordenadas[2] && ponto.y >= ROXO_PALE.coordenadas[1] && ponto.y <= ROXO_PALE.coordenadas[3] && cliente) COR = ROXO;
-                    else if (ponto.x >= 120 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 160 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_PAD_PLUS && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
                         espessura++;
                         if (espessura > 10) espessura = 10;
-                    } else if (ponto.x >= 190 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 230 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
+                    }
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_PAD_MINUS && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
                         espessura--;
                         if (espessura < 1) espessura = 1;
-                    }else if (!cliente) {
-                      box.focused = point_in(&box, evento.mouse.x, evento.mouse.y);
-                      if (box.focused)
-                        textbox_click(&box, font, evento.mouse.x);
-                      cursor_visible = true;
-
-                   }
-
-                    ponto_canvas.x = (ponto.x - x_offset) * scaling;
-                    ponto_canvas.y = (ponto.y - y_offset) * scaling;
-
-                    if (ponto.x - x_offset >= 0 && ponto.x - x_offset <= canvas_w &&
-                        ponto.y - y_offset >= 0 && ponto.y - y_offset <= canvas_h && cliente) {
-
-                        if (traco_novo != NULL) {
-                            pushFila(filaDeTracos, traco_novo);
-                        }
-                        ponto_inicial = ponto_canvas;
-                        traco_novo = criarTraco(COR, espessura, ponto_canvas);
-                        desenhar = true;
-
-                        al_set_target_bitmap(canvas);
-                        al_draw_filled_circle(ponto_canvas.x, ponto_canvas.y, espessura, al_map_rgb(COR.r, COR.g, COR.b));
-                        al_set_target_backbuffer(tela);
-
-                        char msg_env[256];
-                        snprintf(msg_env, sizeof(msg_env), "TRSP %d %d %d %d %d %d",
-                                 ponto_canvas.x, ponto_canvas.y, espessura, COR.r, COR.g, COR.b);
-                        transpCliente(&dados, msg_env);
+                    }
+                    else if (evento.keyboard.keycode == ALLEGRO_KEY_Z && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
+                        undo(filaDeTracos, canvas, tela);
+                        transpCliente(&dados, "UNDO");
                     }
                 }
-            }
-            else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES && cliente) {
-                ponto.x = evento.mouse.x;
-                ponto.y = evento.mouse.y;
-
-                ponto_canvas.x = (ponto.x - x_offset) * scaling;
-                ponto_canvas.y = (ponto.y - y_offset) * scaling;
-
-                if (desenhar && traco_novo) {
-                    al_set_target_bitmap(canvas);
-                    addPontos(traco_novo, ponto_canvas);
-                    desenharCirc(ponto_inicial, ponto_canvas, COR, espessura);
-                    al_set_target_backbuffer(tela);
-
-                    int dx = abs(ponto_canvas.x - ponto_inicial.x);
-                    int dy = abs(ponto_canvas.y - ponto_inicial.y);
-
-                    if (dx >= 2 || dy >= 2) {
-                        char msg_env[256];
-                        snprintf(msg_env, sizeof(msg_env), "NEWP %d %d %d %d %d %d",
-                                 ponto_canvas.x, ponto_canvas.y, espessura, COR.r, COR.g, COR.b);
-                        transpCliente(&dados, msg_env);
-
-                        ponto_inicial = ponto_canvas;
-                    }
-                } else {
-                    ponto_inicial = ponto_canvas;
-                }
-            }
-            else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP) {
-                if (evento.mouse.button == 1 && desenhar && cliente) {
-                    if (traco_novo != NULL) {
-                        pushFila(filaDeTracos, traco_novo);
-                        traco_novo = NULL;
-                    }
-                    desenhar = false;
-                    transpCliente(&dados, "NEWT");
-                }
-            }
-
-            else if (evento.type == ALLEGRO_EVENT_KEY_CHAR){
-                  if (evento.keyboard.keycode == ALLEGRO_KEY_TAB) {
-                    box.focused = !box.focused;
-                  }
-                  else if (box.focused && textbox_key_char(&box, font, &evento.keyboard)) {
-                    char msg_env[256];
-                    /* copia ANTES de limpar a caixa; al_ustr_to_buffer trunca com segurança e põe o '\0' */
-                    al_ustr_to_buffer(box.text, msg_env, sizeof(msg_env));
-
-                    al_ustr_assign(last_submitted, box.text);
-                    printf("Submitted: %s\n", msg_env);
-                    al_ustr_truncate(box.text, 0);
-                    box.cursor = box.scroll = 0;
-
-                    if (msg_env[0] != '\0') {   /* ignora mensagem vazia */
-                        if (chat.quant < 3) {
-                            strcpy(chat.msg[chat.quant], msg_env);
-                            chat.quant++;
-                        } else {
-                            strcpy(chat.msg[0], chat.msg[1]);
-                            strcpy(chat.msg[1], chat.msg[2]);
-                            strcpy(chat.msg[2], msg_env);
-                        }
-                        transpServer(&dadosC, msg_env);
-                    }
-                  }
-                  // restart blink so the cursor is visible while typing
-                  cursor_visible = true;
-                  al_set_timer_count(blink, 0);
-            }
-
-            else if (evento.type == ALLEGRO_EVENT_KEY_DOWN) {
-                if (evento.keyboard.keycode == ALLEGRO_KEY_Q && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL)) {
-                    al_save_bitmap("teste.bmp", canvas);
-
-                    if (cliente) {
-                        transpCliente(&dados, "FIMP");
-                    }
-                    tentativas = 0;
+                else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
                     round = false;
                     tentativas = 0;
+                    sair = true;
+                    game = false;
                 }
-                else if (evento.keyboard.keycode == ALLEGRO_KEY_R && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
-                    if (traco_novo != NULL) {
-                        pushFila(filaDeTracos, traco_novo);
-                        traco_novo = NULL;
+
+                // --- ATUALIZAÇÃO DO DISPLAY ---
+                if (redesenhar && al_is_event_queue_empty(fila_eventos)) {
+                    redesenhar = false;
+
+                    telaPrincipal(telinha, font, dificuldades[DIFICULDADE], indice, cliente, DIFICULDADE);
+
+                    if (cliente) {
+                        al_draw_filled_rectangle(telinha.x * 0.01 - 5, telinha.y * 0.88 - 5, telinha.x * 0.01 + 80, (telinha.y * 0.88) + 80, al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b));
+                        al_draw_filled_circle(telinha.x * 0.01 + 37, telinha.y * 0.88 + 35.5, espessura / scaling, al_map_rgb(COR.r, COR.g, COR.b));
+                    } else {
+                        al_draw_filled_rounded_rectangle(telinha.x * 0.42, -20, 280 + telinha.x * 0.5, 110, 15, 15, al_map_rgba(0, 0, 0, 90));
+                        char tentativasChar[4];
+                        snprintf(tentativasChar, sizeof(tentativasChar), "%d", tentativas);
+                        al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
+                        al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
+                        al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250, 200, 200, 0);
                     }
-                    limparCanvas(canvas, BRANCO, tela, filaDeTracos);
-                    transpCliente(&dados, "LIMP");
-                }
-                else if (evento.keyboard.keycode == ALLEGRO_KEY_PAD_PLUS && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
-                    espessura++;
-                    if (espessura > 10) espessura = 10;
-                }
-                else if (evento.keyboard.keycode == ALLEGRO_KEY_PAD_MINUS && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
-                    espessura--;
-                    if (espessura < 1) espessura = 1;
-                }
-                else if (evento.keyboard.keycode == ALLEGRO_KEY_Z && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL) && cliente) {
-                    undo(filaDeTracos, canvas, tela);
-                    transpCliente(&dados, "UNDO");
+
+                    al_draw_filled_rounded_rectangle(30, 20, 250, 120, 15, 15, BRANCO_PALE.cor);
+                    al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
+                    al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
+
+                    chatzinho(&chat, telinha, 150, font);
+
+                    if (!cliente) {
+                        textbox_draw(&box, font, cursor_visible);
+                    }
+
+                    al_flip_display();
                 }
             }
-            else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
-                round = false;
-                tentativas = 0;
+
+            if (traco_novo != NULL) {
+                pushFila(filaDeTracos, traco_novo);
+                traco_novo = NULL;
+            }
+
+            /* Aguarda brevemente o envio de "FIM" antes de encerrar a thread da rodada */
+            if (!cliente) {
+                al_rest(0.05);
+            }
+
+            if (socket != NULL) {
+                al_set_thread_should_stop(socket);
+                al_join_thread(socket, NULL);
+                al_destroy_thread(socket);
+                socket = NULL;
+            }
+
+            if (sair || !game) break;
+
+            printf("Pontuacao final da rodada: %d\n", pontuacao);
+            round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+            if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
                 sair = true;
+                game = false;
             }
 
-            // --- ATUALIZAÇÃO DO DISPLAY ---
-            if (redesenhar && al_is_event_queue_empty(fila_eventos)) {
-                redesenhar = false;
-
-                telaPrincipal(telinha, font, dificuldades[DIFICULDADE], indice, cliente, DIFICULDADE);
-
-                if (cliente) {
-                    al_draw_filled_rectangle(telinha.x * 0.01 - 5, telinha.y * 0.88 - 5, telinha.x * 0.01 + 80, (telinha.y * 0.88) + 80, al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b));
-                    al_draw_filled_circle(telinha.x * 0.01 + 37, telinha.y * 0.88 + 35.5, espessura / scaling, al_map_rgb(COR.r, COR.g, COR.b));
-                } else {
-                    al_draw_filled_rounded_rectangle(telinha.x * 0.42, -20, 280 + telinha.x * 0.5, 110, 15, 15, al_map_rgba(0, 0, 0, 90));
-                    char tentativasChar[4];
-                    snprintf(tentativasChar, sizeof(tentativasChar), "%d", tentativas);
-                    al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
-                    al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
-                    al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250, 200, 200, 0);
-                }
-
-                //char pontosTexto[32];
-                //snprintf(pontosTexto, sizeof(pontosTexto), "Pontos: %d", pontuacao);
-                //al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x - 280, 35, 0, pontosTexto);
-
-                al_draw_filled_rounded_rectangle(30, 20, 250, 120, 15, 15, BRANCO_PALE.cor);
-                al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
-                al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
-
-                chatzinho(&chat, telinha, 150, font);
-
-                if (!cliente) {
-                    textbox_draw(&box, font, cursor_visible);
-                    al_draw_ustr(font, al_map_rgb(140, 220, 140), 40, 136, 0, last_submitted);
-                }
-
-                al_flip_display();
-            }
+            if (!vitoria) round = false;
+            quantRounds++;
         }
 
-        if (traco_novo != NULL) {
-            pushFila(filaDeTracos, traco_novo);
-            traco_novo = NULL;
+        /****************** Salva a pontuação no placar *******************/
+        /* Cada computador grava o seu próprio resources/recordes.csv.
+         * O servidor usa o nome digitado; o cliente, um nome fixo por enquanto. */
+        if (pontuacao > 0) {
+            const char *nome_placar = cliente ? NOME_DUPLA_CLIENTE : nome_dupla;
+            if (salvar_pontuacao(ARQUIVO_RECORDES, nome_placar, pontuacao) == 0)
+                printf("Pontuacao salva: %s;%d\n", nome_placar, pontuacao);
         }
 
-        if (socket != NULL) {
-            al_set_thread_should_stop(socket);
-            al_join_thread(socket, NULL);
-            al_destroy_thread(socket);
-            socket = NULL;
+        al_destroy_mutex(dados.mutex);
+        al_destroy_cond(dados.cond);
+        al_destroy_mutex(dadosC.mutex);
+        al_destroy_cond(dadosC.cond);
+
+        if (!cliente) {
+            textbox_destroy(&box);
         }
-
-        if (sair) break;
-
-        printf("Pontuacao final da rodada: %d\n", pontuacao);
-        round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
-
-
-        if (!vitoria) round = false;
-        quantRounds++;
     }
-
-    al_destroy_mutex(dados.mutex);
-    al_destroy_cond(dados.cond);
-    al_destroy_mutex(dadosC.mutex);
-    al_destroy_cond(dadosC.cond);
 
     destroyFila(filaDeTracos);
     al_destroy_font(font);
@@ -641,13 +675,7 @@ int main() {
     al_destroy_bitmap(canvas);
     al_destroy_event_queue(fila_eventos);
     al_destroy_timer(timer);
+    al_destroy_timer(blink);
     al_destroy_display(tela);
-
-    
-    if (!cliente) {
-      al_ustr_free(last_submitted);
-      textbox_destroy(&box);
-    }
-
     return 0;
 }
