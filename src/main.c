@@ -559,9 +559,7 @@ int main() {
                     if (evento.keyboard.keycode == ALLEGRO_KEY_Q && (evento.keyboard.modifiers & ALLEGRO_KEYMOD_CTRL)) {
                         al_save_bitmap("teste.bmp", canvas);
 
-                        if (cliente) {
-                            //transpCliente(&dados, "FIMP");
-                        }else {
+                        if (!cliente) {
                             transpServer(&dadosC, "FIM");
                         }
                         tentativas = 0;
@@ -660,6 +658,8 @@ int main() {
         al_destroy_cond(dados.cond);
         al_destroy_mutex(dadosC.mutex);
         al_destroy_cond(dadosC.cond);
+
+        /*SCORE*/
 
         if (!cliente) {
             al_ustr_free(last_submitted);
