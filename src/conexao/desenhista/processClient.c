@@ -86,6 +86,14 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
 
         printf("Cliente conectado ao servidor!\n");
 
+        char bf[] = "INIT";
+
+        int env = send(sock, bf, (int)strlen(bf), SEND_FLAGS);
+        if (env <= 0) {
+            printf("Servidor encerrou a conexao! Finalizando thread do cliente.\n");
+            break;
+        }
+
         #if defined(_WIN32) || defined(WIN32)
             u_long mode = 1;
             ioctlsocket(sock, FIONBIO, &mode);

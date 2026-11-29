@@ -33,7 +33,8 @@ typedef struct MSG_S {
     int contador;
     char msg_in[256];
     bool chat_env;
-    char ip_servidor[16];   /* IP do servidor digitado pelo cliente ("255.255.255.255" + '\0') */
+    char ip_servidor[16];   /* IP do servidor digitado pelo cliente ("255.255.255.255" + '\0') */ /*Blé*/
+    char nomeDupla[256];
 
     MSG_C *msg_c;
 } MSG_S;

@@ -200,6 +200,7 @@ int main() {
         dados.mutex = al_create_mutex();
         dados.cond  = al_create_cond();
 
+
         TENT tent = {0};
         dados.msg_c = &dadosC;
         dadosC.tent = &tent;
@@ -213,7 +214,7 @@ int main() {
             escolha = menuEscolha(telinha, fila_eventos, logo, ip);
             if (escolha == -1) break;   /* janela fechada */
 
-            int r;
+            //int r;
             if (escolha == 1)
                 r = telaDigitarIP(telinha, fila_eventos, logo, blink, ip_servidor, sizeof(ip_servidor));
             else
@@ -236,6 +237,7 @@ int main() {
         if (cliente) printf("IP do servidor: %s\n", ip_servidor);
         else printf("Nome da dupla: %s\n", nome_dupla);
         snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);
+        strcpy(dados.nomeDupla, nome_dupla);
 
         TextBox box;
         bool cursor_visible = true;
@@ -369,6 +371,11 @@ int main() {
                             if (tentativas == 0 && !vitoria) {
                                 transpServer(&dadosC, "FIM");
                             }
+                        }
+                        else if (strcmp(resposta.comando, "INIT") == 0) {
+                            char msgForm[256];
+                            snprintf(msgForm, sizeof(msgForm), "INIT %s", nome_dupla);
+                            transpServer(&dadosC, msgForm);
                         }
 
                         dados.evento = 0;
@@ -603,6 +610,9 @@ int main() {
                     al_draw_filled_rounded_rectangle(30, 20, 250, 120, 15, 15, BRANCO_PALE.cor);
                     al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
                     al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
+
+                    int ndLen = strlen(dados.nomeDupla);
+                    al_draw_text(font, PRETO_PALE.cor,telinha.x/2 - ndLen - 10, 114, 0, dados.nomeDupla);
 
                     chatzinho(&chat, telinha, 150, font);
 
