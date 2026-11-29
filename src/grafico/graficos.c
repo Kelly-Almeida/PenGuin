@@ -120,7 +120,7 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice, boo
 
 
     /*Cad de nível*/
-    al_draw_filled_rounded_rectangle(1580,25, 1750, 110, 15, 15 ,al_map_rgba(255,255,255,100));
+    al_draw_filled_rounded_rectangle(1480,25, 1650, 110, 15, 15 ,al_map_rgba(255,255,255,100));
     char textNivel[10];
     int quant;
     switch (nivel) {
@@ -139,7 +139,7 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice, boo
 
     }
 
-    al_draw_text(font, al_map_rgba(0,0,0,170),1645 - quant,50, 0, textNivel);
+    al_draw_text(font, al_map_rgba(0,0,0,170),1545 - quant,50, 0, textNivel);
 
     if (cliente) {
         int msgLength = strlen(deck->frases[indice].ingles);
@@ -159,6 +159,7 @@ void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *deck, int indice, boo
 
     //retângulo do chat
     al_draw_filled_rounded_rectangle(telinha.x * 0.80, telinha.y*0.15,telinha.x * 0.98,telinha.y * 0.85,15,15, al_map_rgba(0,0,0,100));
+
 }
 void chatzinho(CHATM *chat, TELA telinha, int y, ALLEGRO_FONT *font) {
     if (chat->quant <= 0) return;

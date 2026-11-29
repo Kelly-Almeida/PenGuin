@@ -118,10 +118,13 @@ int main() {
     ALLEGRO_BITMAP *coracao = al_load_bitmap("resources/coracao.png");
     ALLEGRO_BITMAP *logo = al_load_bitmap("resources/logo.png");
     ALLEGRO_BITMAP *livros = al_load_bitmap("resources/livros.png");
-    if (!coracao || !logo || !livros) {
+    ALLEGRO_BITMAP *menu = al_load_bitmap("resources/menu-aberto.png");
+    if (!coracao || !logo || !livros || !menu ) {
         if (coracao) al_destroy_bitmap(coracao);
         if (logo) al_destroy_bitmap(logo);
         if (livros) al_destroy_bitmap(livros);
+        if (menu) al_destroy_bitmap(menu);
+
         al_destroy_font(font);
         al_destroy_font(fontMaior);
         al_destroy_font(fontPixel);
@@ -253,7 +256,6 @@ int main() {
             TRACO *traco_novo = NULL;
             desenhar = false;
 
-            /* Reseta estado compartilhado antes de iniciar a thread da rodada */
             al_lock_mutex(dadosC.mutex);
             dadosC.contador = 0;
             dadosC.evento = false;
@@ -270,7 +272,6 @@ int main() {
             dados.evento = false;
             al_unlock_mutex(dados.mutex);
 
-            /* Cria e inicia a thread de rede específica desta rodada */
             ALLEGRO_THREAD *socket = NULL;
             if (cliente) {
                 socket = al_create_thread(client, &dados);
@@ -424,6 +425,25 @@ int main() {
                     if (evento.mouse.button == 1) {
                         ponto.x = evento.mouse.x;
                         ponto.y = evento.mouse.y;
+                        int menuX = telinha.x - 110, menuY = 35,
+                        menuW = al_get_bitmap_width(menu), menuH = al_get_bitmap_height(menu);
+
+                        if (ponto.x >= menuX && ponto.y >= menuY &&
+                                  ponto.x <= menuX + menuW &&
+                                  ponto.y <= menuY + menuH) {
+                            printf("MENU\n");
+                            if (!menuT(telinha, fila_eventos, fontPixel)) {
+                                if (cliente) {
+                                    transpCliente(&dados, "FIMP");
+                                }else {
+                                    transpServer(&dadosC, "FIM");
+                                }
+                                round = false;
+                                tentativas = 0;
+                                sair = true;
+
+                            }
+                                  }
 
                         if (ponto.x >= PRETO_PALE.coordenadas[0] && ponto.x <= PRETO_PALE.coordenadas[2] && ponto.y >= PRETO_PALE.coordenadas[1] && ponto.y <= PRETO_PALE.coordenadas[3] && cliente) COR = PRETO;
                         else if (ponto.x >= VERMELHO_PALE.coordenadas[0] && ponto.x <= VERMELHO_PALE.coordenadas[2] && ponto.y >= VERMELHO_PALE.coordenadas[1] && ponto.y <= VERMELHO_PALE.coordenadas[3] && cliente) COR = VERMELHO;
@@ -598,6 +618,7 @@ int main() {
                     al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
                     chatzinho(&chat, telinha, 150, font);
+                    al_draw_bitmap(menu, telinha.x - 110, 35, 0);
 
                     if (!cliente) {
                         textbox_draw(&box, font, cursor_visible);
@@ -613,7 +634,6 @@ int main() {
                 traco_novo = NULL;
             }
 
-            /* Aguarda brevemente o envio de "FIM" antes de encerrar a thread da rodada */
             if (!cliente) {
                 al_rest(0.05);
             }
@@ -653,6 +673,8 @@ int main() {
     al_destroy_bitmap(coracao);
     al_destroy_bitmap(logo);
     al_destroy_bitmap(livros);
+    al_destroy_bitmap(menu);
+
 
     al_destroy_bitmap(canvas);
     al_destroy_event_queue(fila_eventos);

@@ -77,6 +77,14 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
             continue;
         }
 
+        #if defined(_WIN32) || defined(WIN32)
+                u_long mode = 1;
+                ioctlsocket(sock, FIONBIO, &mode);
+        #else
+                int flags = fcntl(sock, F_GETFL, 0);
+                fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+        #endif
+
         if (connect(sock, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) < 0) {
             printf("Falha na conexao com o servidor\n");
             CLOSE_SOCKET(sock);

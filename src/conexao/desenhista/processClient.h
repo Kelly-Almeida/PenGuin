@@ -9,6 +9,7 @@
 
 #define PORT 5000
 
+
 // Declaração antecipada para o compilador conhecer o tipo sem dependência circular
 typedef struct MSG_S MSG_S;
 
