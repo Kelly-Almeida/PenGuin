@@ -1,4 +1,6 @@
 #include "processClient.h"
+
+#include <ctype.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -24,6 +26,22 @@
 #include <allegro5/threads.h>
 
 #define PORT 5000
+
+void trim(char *str) {
+    if (str == NULL) return;
+
+    char *inicio = str;
+    while (isspace((unsigned char)*inicio)) inicio++;
+
+    if (*inicio == '\0'){*str = '\0'; return;}
+
+    char *fim = inicio + strlen(inicio) - 1;
+    while (fim > inicio && isspace((unsigned char)*fim)) fim--;
+
+    size_t novo_tamanho = (size_t)(fim - inicio + 1);
+    memmove(str, inicio, novo_tamanho);
+    str[novo_tamanho] = '\0';
+}
 
 void *client(ALLEGRO_THREAD *thread, void *arg) {
     MSG_S *fila = (MSG_S *) arg;
@@ -193,6 +211,7 @@ void *chatClient(ALLEGRO_THREAD *thread, void *arg) {
             al_lock_mutex(msg->mutex);
             buffer_ten[receb] = '\0';
             buffer_ten[strcspn(buffer_ten, "\r\n")] = '\0';
+            trim(buffer_ten);
 
             printf("Correios!!! %s\n", buffer_ten);
 
