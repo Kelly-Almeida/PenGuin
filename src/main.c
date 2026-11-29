@@ -23,6 +23,67 @@ void mensError(const char msg[]) {
     perror(msg);
 }
 
+/* Tela de escolha entre servidor e cliente.
+ * Retorna 0 = servidor, 1 = cliente, -1 = janela fechada (sair). */
+static int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *font,
+                       ALLEGRO_FONT *fontMaior, ALLEGRO_BITMAP *logo) {
+    const float bw = 400, bh = 90, gap = 40;
+    const float bx = (telinha.x - bw) / 2;
+    const float by_serv = telinha.y / 2.0f - bh - gap / 2;
+    const float by_cli  = telinha.y / 2.0f + gap / 2;
+
+    int hover = -1;          /* botão sob o mouse: 0, 1 ou -1 */
+    bool redesenhar = true;
+
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
+
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            return -1;
+        }
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES ||
+                 ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            float mx = ev.mouse.x, my = ev.mouse.y;
+            hover = -1;
+            if (mx >= bx && mx <= bx + bw) {
+                if (my >= by_serv && my <= by_serv + bh) hover = 0;
+                else if (my >= by_cli && my <= by_cli + bh) hover = 1;
+            }
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1 && hover != -1) {
+                return hover;
+            }
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+
+            al_clear_to_color(al_map_rgb(230, 240, 255));
+            al_draw_scaled_bitmap(logo, 0, 0, 600, 220,
+                                  (telinha.x - 440) / 2.0f, telinha.y * 0.08, 440, 160, 0);
+            al_draw_text(fontMaior, al_map_rgb(30, 30, 40), telinha.x / 2.0f, by_serv - 90,
+                         ALLEGRO_ALIGN_CENTRE, "Como você quer jogar?");
+
+            const char *rotulos[2] = { "Servidor (Adivinhar)", "Cliente (Desenhar)" };
+            const float ys[2] = { by_serv, by_cli };
+            for (int i = 0; i < 2; i++) {
+                ALLEGRO_COLOR fundo = (hover == i) ? al_map_rgb(90, 140, 230) : al_map_rgb(60, 100, 190);
+                al_draw_filled_rounded_rectangle(bx, ys[i], bx + bw, ys[i] + bh, 15, 15, fundo);
+                al_draw_text(fontMaior, al_map_rgb(255, 255, 255), telinha.x / 2.0f,
+                             ys[i] + (bh - al_get_font_line_height(fontMaior)) / 2,
+                             ALLEGRO_ALIGN_CENTRE, rotulos[i]);
+            }
+            al_draw_text(font, al_map_rgb(90, 90, 100), telinha.x / 2.0f, by_cli + bh + 40,
+                         ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
+
+            al_flip_display();
+        }
+    }
+}
+
 int main() {
     /****************** Inicialização *******************/
     if (!al_init()) {
@@ -196,8 +257,10 @@ int main() {
     const struct COR ROXO_PALE     = {al_map_rgb(ROXO.r, ROXO.g, ROXO.b),           {40, 525, 200, 575}};
     const struct COR BRANCO_PALE   = {al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b),     {40, 590, 200, 640}};
 
-    /* INSERIR TELA DE ESCOLHA DE CLIENTE OU SERVIDOR */
-    bool cliente = false;
+    /****************** Tela de escolha: servidor ou cliente *******************/
+    int escolha = menuEscolha(telinha, fila_eventos, font, fontMaior, logo);
+    if (escolha == -1) round = false;   /* janela fechada no menu: pula o jogo e vai para a limpeza */
+    bool cliente = (escolha == 1);
 
     //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )
 
