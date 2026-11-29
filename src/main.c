@@ -237,7 +237,7 @@ int main() {
         if (cliente) printf("IP do servidor: %s\n", ip_servidor);
         else printf("Nome da dupla: %s\n", nome_dupla);
         snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);
-        strcpy(dados.nomeDupla, nome_dupla);
+        strcpy(dadosC.nomeDupla, nome_dupla);
 
         TextBox box;
         bool cursor_visible = true;
@@ -611,8 +611,8 @@ int main() {
                     al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
                     al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
-                    int ndLen = strlen(dados.nomeDupla);
-                    al_draw_text(font, PRETO_PALE.cor,telinha.x/2 - ndLen - 10, 114, 0, dados.nomeDupla);
+                    int ndLen = strlen(dadosC.nomeDupla);
+                    al_draw_text(font, PRETO_PALE.cor,telinha.x/2 - ndLen - 10, 114, 0, dadosC.nomeDupla);
 
                     chatzinho(&chat, telinha, 150, font);
 
