@@ -216,13 +216,11 @@ int main() {
 
     TextBox box;
     bool cursor_visible = true;
-    ALLEGRO_USTR *last_submitted;
     
     if (!cliente) {
       // void textbox_init(TextBox *tb, float x, float y, float w, float h, int max_chars);
       textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
       box.focused = false;
-      last_submitted = al_ustr_new("");
     }
 
 
@@ -505,7 +503,6 @@ int main() {
                     /* copia ANTES de limpar a caixa; al_ustr_to_buffer trunca com segurança e põe o '\0' */
                     al_ustr_to_buffer(box.text, msg_env, sizeof(msg_env));
 
-                    al_ustr_assign(last_submitted, box.text);
                     printf("Submitted: %s\n", msg_env);
                     al_ustr_truncate(box.text, 0);
                     box.cursor = box.scroll = 0;
@@ -595,7 +592,6 @@ int main() {
 
                 if (!cliente) {
                     textbox_draw(&box, font, cursor_visible);
-                    al_draw_ustr(font, al_map_rgb(140, 220, 140), 40, 136, 0, last_submitted);
                 }
 
                 al_flip_display();
@@ -645,7 +641,6 @@ int main() {
 
     
     if (!cliente) {
-      al_ustr_free(last_submitted);
       textbox_destroy(&box);
     }
 
