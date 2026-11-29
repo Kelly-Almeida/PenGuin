@@ -34,8 +34,8 @@ add_executable(Test
 
         src/grafico/cores/cores.h
         src/conexao/chat/chat.h
-        src/conexao/checkip.c
-        src/conexao/checkip.h
+        src/grafico/telas/telas.h
+        src/grafico/telas/telas.c
 
 )
 
