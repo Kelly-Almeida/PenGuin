@@ -72,9 +72,10 @@ int main() {
     ALLEGRO_FONT *font = al_load_font("./resources/Roboto-Regular.ttf", 25, 0);
     ALLEGRO_FONT *fontMaior = al_load_font("./resources/Roboto-Regular.ttf", 35, 0);
     ALLEGRO_FONT *fontPixel = al_load_font("./resources/PressStart2P.ttf", 40, 0);
-    if (!font || !fontMaior) {
+    if (!font || !fontMaior || !fontPixel) {
         if (font) al_destroy_font(font);
         if (fontMaior) al_destroy_font(fontMaior);
+        if (fontPixel) al_destroy_font(fontPixel);
         al_destroy_event_queue(fila_eventos);
         al_destroy_timer(timer);
         al_destroy_display(tela);
@@ -91,6 +92,7 @@ int main() {
         if (livros) al_destroy_bitmap(livros);
         al_destroy_font(font);
         al_destroy_font(fontMaior);
+        al_destroy_font(fontPixel);
         al_destroy_event_queue(fila_eventos);
         al_destroy_timer(timer);
         al_destroy_display(tela);
@@ -164,26 +166,33 @@ int main() {
 
     /****************** Loop do jogo *******************/
     int pontuacao = 0;
-
-    /*INICIO MENU*/
+    bool sair = false;
     bool cliente = true;
 
     al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgb(172, 225, 57));
-    round = telaBase(telinha,"Iniciar" , fontPixel, fila_eventos, false, true, 0);
+    round = telaBase(telinha, "Iniciar", fontPixel, fila_eventos, false, true, 0);
+
+    int quantRounds = 0;
 
     while (round) {
-        /* INSERIR TELA DE ESCOLHA DE DIFICULDADE */
-        int DIFICULDADE = 0;
+        int DIFICULDADE;
+
+        if (quantRounds < 2) DIFICULDADE = 0;
+        else if (quantRounds < 5) DIFICULDADE = 1;
+        else DIFICULDADE = 2;
+
         int indice = rand() % dificuldades[DIFICULDADE]->tamanho;
 
         TRACO *traco_novo = NULL;
         desenhar = false;
 
-        /* Apenas reseta os estados sem realocar mutex/cond */
         al_lock_mutex(dadosC.mutex);
         dadosC.contador = 0;
         dadosC.evento = false;
         dadosC.finalizar = false;
+        dadosC.venceu = false;
+        dadosC.tent->acertou = false;
+        dadosC.tent->povoado = false;
         dadosC.resposta = dificuldades[DIFICULDADE]->frases[indice].ingles;
         al_unlock_mutex(dadosC.mutex);
 
@@ -191,9 +200,6 @@ int main() {
         dados.contador = 0;
         dados.evento = false;
         al_unlock_mutex(dados.mutex);
-
-        /* INSERIR TELA DE ESCOLHA DE CLIENTE OU SERVIDOR */
-
 
         if (cliente) {
             socket = al_create_thread(client, &dados);
@@ -223,7 +229,6 @@ int main() {
                             resposta.corB >= 0 && resposta.corB <= 255) {
 
                             if (strcmp(resposta.comando, "TRSP") == 0) {
-                                /* Se havia um traço anterior não finalizado, salva na fila */
                                 if (traco_novo != NULL) {
                                     pushFila(filaDeTracos, traco_novo);
                                 }
@@ -293,7 +298,8 @@ int main() {
                 }
                 al_unlock_mutex(dados.mutex);
             }
-            else if (dados.msg_c->tent->povoado) {
+            else {
+
                 al_lock_mutex(dados.msg_c->mutex);
 
                 if (dados.msg_c->evento) {
@@ -307,28 +313,26 @@ int main() {
                         strncpy(chat.msg[2], dados.msg_c->msg_out, 255);
                         chat.msg[2][255] = '\0';
                     }
+
+                    if (!dados.msg_c->venceu) {
+                        tentativas--;
+                    }
                     dados.msg_c->evento = false;
                 }
 
-                al_unlock_mutex(dados.msg_c->mutex);
-            }
-
-            if (dados.msg_c->finalizar) {
-                switch (tentativas) {
-                    case 3:
-                        pontuacao += 100;
-                        break;
-                    case 2:
-                        pontuacao += 50;
-                        break;
-                    case 1:
-                        pontuacao += 10;
-                        break;
+                if (dados.msg_c->finalizar) {
+                    vitoria = dados.msg_c->venceu;
+                    if (vitoria) {
+                        switch (tentativas) {
+                            case 3: pontuacao += 100; break;
+                            case 2: pontuacao += 50;  break;
+                            case 1: pontuacao += 10;  break;
+                        }
+                    }
+                    tentativas = 0;
+                    dados.msg_c->finalizar = false;
                 }
-                tentativas = 0;
-                al_lock_mutex(dados.msg_c->mutex);
-                dados.msg_c->finalizar = false;
-                vitoria = dadosC.venceu;
+
                 al_unlock_mutex(dados.msg_c->mutex);
             }
 
@@ -360,7 +364,7 @@ int main() {
                     } else if (ponto.x >= 190 && ponto.y >= (telinha.y * 0.9) && ponto.x <= 230 && ponto.y <= (40 + telinha.y * 0.9) && cliente) {
                         espessura--;
                         if (espessura < 1) espessura = 1;
-                    }else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 ) {
+                    } else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40) {
                         printf("Teclado\n");
                         fflush(stdout);
 
@@ -471,11 +475,11 @@ int main() {
                     undo(filaDeTracos, canvas, tela);
                     transpCliente(&dados, "UNDO");
                 }
-
             }
             else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
                 round = false;
                 tentativas = 0;
+                sair = true;
             }
 
             // --- ATUALIZAÇÃO DO DISPLAY ---
@@ -487,49 +491,54 @@ int main() {
                 if (cliente) {
                     al_draw_filled_rectangle(telinha.x * 0.01 - 5, telinha.y * 0.88 - 5, telinha.x * 0.01 + 80, (telinha.y * 0.88) + 80, al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b));
                     al_draw_filled_circle(telinha.x * 0.01 + 37, telinha.y * 0.88 + 35.5, espessura / scaling, al_map_rgb(COR.r, COR.g, COR.b));
-
                 } else {
                     al_draw_filled_rounded_rectangle(telinha.x * 0.42, -20, 280 + telinha.x * 0.5, 110, 15, 15, al_map_rgba(0, 0, 0, 90));
                     char tentativasChar[4];
                     snprintf(tentativasChar, sizeof(tentativasChar), "%d", tentativas);
                     al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
                     al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
-                    al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250,200, 200, 0);
+                    al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250, 200, 200, 0);
 
-                    /*Barra de texto*/
-                    al_draw_filled_rounded_rectangle( 350, telinha.y - 120, telinha.x - 300, telinha.y - 40, 15, 15, al_map_rgba(0, 0, 0, 90));
+                    /* Barra de texto */
+                    al_draw_filled_rounded_rectangle(350, telinha.y - 120, telinha.x - 300, telinha.y - 40, 15, 15, al_map_rgba(0, 0, 0, 90));
                 }
+
+                //char pontosTexto[32];
+                //snprintf(pontosTexto, sizeof(pontosTexto), "Pontos: %d", pontuacao);
+                //al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x - 280, 35, 0, pontosTexto);
 
                 al_draw_filled_rounded_rectangle(30, 20, 250, 120, 15, 15, BRANCO_PALE.cor);
                 al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
                 al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
-
-                chatzinho(&chat,telinha, 150, font);
+                chatzinho(&chat, telinha, 150, font);
 
                 al_flip_display();
             }
-        } /* Fim do while (tentativas != 0) */
+        }
 
-        /* Garante que qualquer traço pendente seja colocado na fila antes de limpar */
         if (traco_novo != NULL) {
             pushFila(filaDeTracos, traco_novo);
             traco_novo = NULL;
         }
 
-        /* Encerra e libera a thread DENTRO do loop de rodadas */
         if (socket != NULL) {
             al_set_thread_should_stop(socket);
             al_join_thread(socket, NULL);
             al_destroy_thread(socket);
             socket = NULL;
         }
-        printf("%d", pontuacao);
-        if (vitoria) round = telaBase(telinha,"continuar" , fontPixel, fila_eventos, vitoria, false, pontuacao);
 
+        if (sair) break;
+
+        printf("Pontuacao final da rodada: %d\n", pontuacao);
+        round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+
+
+        if (!vitoria) round = false;
+        quantRounds++;
     }
 
-    /****************** Limpeza Final *******************/
     al_destroy_mutex(dados.mutex);
     al_destroy_cond(dados.cond);
     al_destroy_mutex(dadosC.mutex);
@@ -538,6 +547,7 @@ int main() {
     destroyFila(filaDeTracos);
     al_destroy_font(font);
     al_destroy_font(fontMaior);
+    al_destroy_font(fontPixel);
 
     al_destroy_bitmap(coracao);
     al_destroy_bitmap(logo);

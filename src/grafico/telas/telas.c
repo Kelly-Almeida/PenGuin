@@ -18,13 +18,16 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
     }
 
     ALLEGRO_FONT *fontP = al_load_font("./resources/PressStart2P.ttf", 80, 0);
-    if (!fontP) {
-        al_destroy_font(fontP);
+    ALLEGRO_FONT *fontPm = al_load_font("./resources/PressStart2P.ttf", 45, 0);
+    if (!fontP || !fontPm) {
+        if (!fontP)al_destroy_font(fontP);
+        if (!fontPm) al_destroy_font(fontPm);
         return true;
     }
 
-    if (vitoria && !inicio)  telaVitoria(telinha, pontuacao, fontP);
-    else if (!inicio) telaDerrota(telinha, pontuacao, fontP);
+
+    if (vitoria && !inicio)  telaVitoria(telinha, pontuacao, fontP, fontPm);
+    else if (!inicio) telaDerrota(telinha, pontuacao, fontP, fontPm);
 
     al_flip_display();
 
@@ -53,28 +56,32 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
         }
     }
 
+    al_destroy_font(fontP);
+    al_destroy_font(fontPm);
+
     return resp;
 }
 
-void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *fontP) {
+void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
     int tam = 0;
-    int mult = 15;
-    char pontuacaoChar[5];
+    float mult = 2.0;
+    char pontuacaoChar[40];
     snprintf(pontuacaoChar, sizeof(pontuacaoChar), "%d", pontuacao);
 
     if (pontuacao != 0){
         tam = sizeof(pontuacaoChar);
     }
 
-    if (pontuacao >= 1000) mult = 20;
+    if (pontuacao >= 1000) mult = 2.5;
 
-    al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 200, 0, pontuacaoChar);
-    al_draw_text(fontP,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Vitória");
-    al_destroy_font(fontP);
+    al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Vitória");
+
 }
 
-void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *fontP) {
+void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
     int tam = 0;
     int mult = 15;
@@ -86,8 +93,7 @@ void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *fontP) {
     }
 
     if (pontuacao >= 1000) mult = 20;
-
-    al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 200, 0, pontuacaoChar);
-    al_draw_text(fontP,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Derrota");
-    al_destroy_font(fontP);
+    al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Derrota");
 }
