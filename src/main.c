@@ -560,7 +560,9 @@ int main() {
                         al_save_bitmap("teste.bmp", canvas);
 
                         if (cliente) {
-                            transpCliente(&dados, "FIMP");
+                            //transpCliente(&dados, "FIMP");
+                        }else {
+                            transpServer(&dadosC, "FIM");
                         }
                         tentativas = 0;
                         round = false;
