@@ -20,6 +20,9 @@
 
 #define FPS 60
 
+/* Nome usado pelo cliente no placar até o servidor enviar o nome da dupla pelo socket */
+#define NOME_DUPLA_CLIENTE "Loren ipsum"
+
 int main() {
     /****************** Inicialização *******************/
     if (!al_init()) {
@@ -639,6 +642,15 @@ int main() {
 
             if (!vitoria) round = false;
             quantRounds++;
+        }
+
+        /****************** Salva a pontuação no placar *******************/
+        /* Cada computador grava o seu próprio resources/recordes.csv.
+         * O servidor usa o nome digitado; o cliente, um nome fixo por enquanto. */
+        if (pontuacao > 0) {
+            const char *nome_placar = cliente ? NOME_DUPLA_CLIENTE : nome_dupla;
+            if (salvar_pontuacao(ARQUIVO_RECORDES, nome_placar, pontuacao) == 0)
+                printf("Pontuacao salva: %s;%d\n", nome_placar, pontuacao);
         }
 
         al_destroy_mutex(dados.mutex);
