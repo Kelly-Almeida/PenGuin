@@ -52,7 +52,7 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
             continue;
         }
 
-        if (inet_pton(AF_INET, "127.0.0.1", &serv_addr.sin_addr) <= 0) {
+        if (inet_pton(AF_INET, fila->ip_servidor, &serv_addr.sin_addr) <= 0) {
             printf("Endereco invalido / nao suportado\n");
             CLOSE_SOCKET(sock);
             al_rest(0.2);

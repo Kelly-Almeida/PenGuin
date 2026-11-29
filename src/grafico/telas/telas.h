@@ -7,12 +7,10 @@
 
 void mensError(const char msg[]);
 
-int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *font,
-                       ALLEGRO_FONT *fontMaior, ALLEGRO_BITMAP *logo, const char *ip_host);
+int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, const char *ip_host);
 
-int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *font,
-                         ALLEGRO_FONT *fontMaior, ALLEGRO_TIMER *blink,
-                         char *ip_out, size_t tam);
+int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam);
 
 bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *evento, bool vitoria, bool inicio, int pontuacao);
 void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP);

@@ -14,6 +14,9 @@ typedef struct {
    int scroll;      /* byte offset of first visible character */
    int max_chars;   /* 0 = unlimited */
    bool focused;
+   /* cores (textbox_init coloca o padrão escuro; pode trocar depois) */
+   ALLEGRO_COLOR bg, fg, borda, borda_foco;
+   float espessura_borda;
 } TextBox;
 
 void textbox_init(TextBox *tb, float x, float y, float w, float h, int max_chars);
