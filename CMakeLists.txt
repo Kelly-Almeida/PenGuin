@@ -15,12 +15,16 @@ add_executable(Test
 
         src/infraestrutura/infra.c
         src/infraestrutura/infra.h
+        src/infraestrutura/text.c
 
         src/grafico/graficos.c
         src/grafico/graficos.h
 
         src/dados/csv.h
         src/dados/csv.c
+
+        src/conexao/checkip.c
+        src/conexao/checkip.h
 
         src/conexao/desenhista/processClient.c
         src/conexao/desenhista/processClient.h
@@ -30,8 +34,10 @@ add_executable(Test
 
         src/grafico/cores/cores.h
         src/conexao/chat/chat.h
-)
+        src/grafico/telas/telas.h
+        src/grafico/telas/telas.c
 
+)
 
 add_custom_command(TARGET Test POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -56,9 +62,7 @@ if(WIN32)
 
     foreach(m IN LISTS ALLEGRO_MODULOS)
       add_library(Allegro::${m} SHARED IMPORTED
-              src/conexao/chat/chat.h
-              src/grafico/telas/telas.h
-      )
+              src/conexao/chat/chat.h)
       set_target_properties(Allegro::${m} PROPERTIES
               INTERFACE_INCLUDE_DIRECTORIES "${_nativo}/include"
               IMPORTED_CONFIGURATIONS       "DEBUG;RELEASE"

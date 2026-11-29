@@ -1,7 +1,245 @@
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/altime.h>
 #include "../graficos.h"
+#include "../../infraestrutura/text.h"
 #include "telas.h"
+
+void mensError(const char msg[]) {
+    perror(msg);
+}
+
+/* ---------- Estilo compartilhado das telas de menu ---------- */
+#define VERDE_FUNDO   al_map_rgb(172, 225, 57)   /* mesmo verde do fundo e do botão da telaBase */
+#define VERDE_HOVER   al_map_rgb(205, 245, 110)  /* botão com o mouse em cima */
+#define PRETO_TXT     al_map_rgb(0, 0, 0)
+#define CINZA_TXT     al_map_rgb(45, 70, 20)     /* textos secundários */
+
+/* Carrega a PressStart2P no tamanho pedido; se falhar, usa a fonte embutida do Allegro. */
+static ALLEGRO_FONT *fontePixel(int tamanho) {
+    ALLEGRO_FONT *f = al_load_font("./resources/PressStart2P.ttf", tamanho, 0);
+    return f ? f : al_create_builtin_font();
+}
+
+/* Botão no estilo da telaBase: borda preta de 3 px e miolo verde. */
+static void desenharBotao(float x, float y, float w, float h, bool hover) {
+    al_draw_filled_rounded_rectangle(x, y, x + w, y + h, 15, 15, PRETO_TXT);
+    al_draw_filled_rounded_rectangle(x + 3, y + 3, x + w - 3, y + h - 3, 15, 15,
+                                     hover ? VERDE_HOVER : VERDE_FUNDO);
+}
+
+static bool dentro(float px, float py, float x, float y, float w, float h) {
+    return px >= x && px <= x + w && py >= y && py <= y + h;
+}
+
+/* Fundo verde + logo no painel branco, no topo da tela. */
+static void desenharFundoMenu(TELA telinha, ALLEGRO_BITMAP *logo) {
+    const float lx = (telinha.x - 440) / 2.0f, ly = telinha.y * 0.08f;
+    al_clear_to_color(VERDE_FUNDO);
+    al_draw_filled_rounded_rectangle(lx, ly, lx + 440, ly + 160, 15, 15, al_map_rgb(255, 255, 255));
+    al_draw_scaled_bitmap(logo, 0, 0, 600, 220, lx, ly, 440, 160, 0);
+}
+
+/* Tela de escolha entre servidor e cliente (botões lado a lado).
+ * Retorna 0 = servidor, 1 = cliente, -1 = janela fechada (sair). */
+int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, const char *ip_host) {
+    ALLEGRO_FONT *fTitulo = fontePixel(28);
+    ALLEGRO_FONT *fBotao  = fontePixel(20);
+    ALLEGRO_FONT *fPeq    = fontePixel(14);
+
+    const float gap = 60, bh = 150;
+    float bw = 480;
+    if (bw > (telinha.x - 3 * gap) / 2) bw = (telinha.x - 3 * gap) / 2;   /* telas estreitas */
+
+    const float total = 2 * bw + gap;
+    const float bx[2] = { (telinha.x - total) / 2.0f, (telinha.x - total) / 2.0f + bw + gap };
+    const float by = telinha.y * 0.5f;
+
+    const char *rotulos[2] = { "Servidor (Adivinhar)", "Cliente (Desenhar)" };
+    char sub[2][64];
+    snprintf(sub[0], sizeof(sub[0]), "Seu IP: %s", ip_host);
+    snprintf(sub[1], sizeof(sub[1]), "Digite o IP do host");
+
+    int hover = -1, resultado = -1;
+    bool redesenhar = true;
+
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
+
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            resultado = -1;
+            break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            hover = -1;
+            for (int i = 0; i < 2; i++)
+                if (dentro(ev.mouse.x, ev.mouse.y, bx[i], by, bw, bh)) hover = i;
+
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1 && hover != -1) {
+                resultado = hover;
+                break;
+            }
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+            desenharFundoMenu(telinha, logo);
+
+            al_draw_text(fTitulo, al_map_rgb(255, 255, 255), telinha.x / 2.0f+2, by - 80+2,
+                        ALLEGRO_ALIGN_CENTRE, "Como você quer jogar?");
+            al_draw_text(fTitulo, al_map_rgb(230, 107, 28), telinha.x / 2.0f, by - 80,
+                         ALLEGRO_ALIGN_CENTRE, "Como você quer jogar?");
+
+            const int altB = al_get_font_line_height(fBotao);
+            const int altP = al_get_font_line_height(fPeq);
+            const float espaco = 20;   /* entre o rótulo e a linha de baixo */
+            for (int i = 0; i < 2; i++) {
+                desenharBotao(bx[i], by, bw, bh, hover == i);
+                float cx = bx[i] + bw / 2;
+                float topo = by + (bh - altB - espaco - altP) / 2;
+                al_draw_text(fBotao, PRETO_TXT, cx, topo, ALLEGRO_ALIGN_CENTRE, rotulos[i]);
+                al_draw_text(fPeq, CINZA_TXT, cx, topo + altB + espaco, ALLEGRO_ALIGN_CENTRE, sub[i]);
+            }
+
+            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, by + bh + 40,
+                         ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
+
+            al_flip_display();
+        }
+    }
+
+    al_destroy_font(fTitulo);
+    al_destroy_font(fBotao);
+    al_destroy_font(fPeq);
+    return resultado;
+}
+
+/* Confere se o texto é um IPv4 no formato a.b.c.d (cada parte de 0 a 255). */
+static bool ipValido(const char *s) {
+    int a, b, c, d;
+    char resto;
+    if (sscanf(s, "%d.%d.%d.%d%c", &a, &b, &c, &d, &resto) != 4) return false;
+    return a >= 0 && a <= 255 && b >= 0 && b <= 255 &&
+           c >= 0 && c <= 255 && d >= 0 && d <= 255;
+}
+
+/* Tela onde o cliente digita o IP do servidor.
+ * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
+int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam) {
+    ALLEGRO_FONT *fTitulo = fontePixel(28);
+    ALLEGRO_FONT *fTexto  = fontePixel(24);   /* texto da caixa e do botão */
+    ALLEGRO_FONT *fPeq    = fontePixel(14);
+
+    const float bw = 480, caixa_h = 80, botao_h = 90;
+    const float bx = (telinha.x - bw) / 2;
+    const float caixa_y = telinha.y * 0.5f;
+    const float botao_y = caixa_y + caixa_h + 30;
+
+    TextBox caixa;
+    textbox_init(&caixa, bx, caixa_y, bw, caixa_h, 15);   /* "255.255.255.255" tem 15 caracteres */
+    caixa.bg = al_map_rgb(255, 255, 255);
+    caixa.fg = PRETO_TXT;
+    caixa.borda = PRETO_TXT;
+    caixa.borda_foco = al_map_rgb(60, 110, 20);
+    caixa.espessura_borda = 3;
+    caixa.focused = true;
+
+    bool cursor_visivel = true, redesenhar = true, hover = false;
+    const char *erro = NULL;
+    int resultado = 0;
+
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
+        bool confirmar = false;
+
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            resultado = -1;
+            break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            if (ev.timer.source == blink) cursor_visivel = !cursor_visivel;
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            hover = dentro(ev.mouse.x, ev.mouse.y, bx, botao_y, bw, botao_h);
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1) {
+                caixa.focused = point_in(&caixa, ev.mouse.x, ev.mouse.y);
+                if (caixa.focused) textbox_click(&caixa, fTexto, ev.mouse.x);
+                if (hover) confirmar = true;
+            }
+        }
+        else if (ev.type == ALLEGRO_EVENT_KEY_CHAR) {
+            if (ev.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
+                resultado = 0;
+                break;
+            }
+            /* só aceita números e ponto; teclas de controle (setas, backspace...) passam */
+            int ch = ev.keyboard.unichar;
+            bool imprimivel = ch >= 32 && ch != 127;
+            if (caixa.focused && (!imprimivel || (ch >= '0' && ch <= '9') || ch == '.')) {
+                if (textbox_key_char(&caixa, fTexto, &ev.keyboard)) confirmar = true;
+            }
+            cursor_visivel = true;
+            al_set_timer_count(blink, 0);
+            erro = NULL;
+        }
+
+        if (confirmar) {
+            char digitado[32];
+            al_ustr_to_buffer(caixa.text, digitado, sizeof(digitado));
+            if (digitado[0] == '\0') {
+                strncpy(ip_out, "127.0.0.1", tam - 1);   /* vazio = mesmo computador */
+                ip_out[tam - 1] = '\0';
+                resultado = 1;
+                break;
+            }
+            if (ipValido(digitado)) {
+                strncpy(ip_out, digitado, tam - 1);
+                ip_out[tam - 1] = '\0';
+                resultado = 1;
+                break;
+            }
+            erro = "IP inválido! Use o formato 192.168.0.1";
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+            desenharFundoMenu(telinha, logo);
+
+            al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, caixa_y - 100,
+                         ALLEGRO_ALIGN_CENTRE, "Digite o IP do servidor");
+            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
+                         ALLEGRO_ALIGN_CENTRE, "(deixe vazio para jogar no mesmo computador)");
+
+            textbox_draw(&caixa, fTexto, cursor_visivel);
+
+            desenharBotao(bx, botao_y, bw, botao_h, hover);
+            al_draw_text(fTexto, PRETO_TXT, telinha.x / 2.0f,
+                         botao_y + (botao_h - al_get_font_line_height(fTexto)) / 2,
+                         ALLEGRO_ALIGN_CENTRE, "Conectar");
+
+            if (erro)
+                al_draw_text(fPeq, al_map_rgb(190, 20, 20), telinha.x / 2.0f, botao_y + botao_h + 30,
+                             ALLEGRO_ALIGN_CENTRE, erro);
+            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, botao_y + botao_h + 70,
+                         ALLEGRO_ALIGN_CENTRE, "Enter para conectar - Esc para voltar");
+
+            al_flip_display();
+        }
+    }
+
+    textbox_destroy(&caixa);
+    al_destroy_font(fTitulo);
+    al_destroy_font(fTexto);
+    al_destroy_font(fPeq);
+    return resultado;
+}
+
 bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *fila_eventos, bool vitoria, bool inicio, int pontuacao) {
 
     al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgba(0, 0, 0, 50));

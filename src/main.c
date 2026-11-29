@@ -20,10 +20,6 @@
 
 #define FPS 60
 
-void mensError(const char msg[]) {
-    perror(msg);
-}
-
 int main() {
     /****************** Inicialização *******************/
     if (!al_init()) {
@@ -66,8 +62,6 @@ int main() {
 #endif
 
         r = obter_ip_ethernet(ip, sizeof(ip));
-        ip[0] = '1';
-
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -200,15 +194,30 @@ int main() {
     const struct COR ROXO_PALE     = {al_map_rgb(ROXO.r, ROXO.g, ROXO.b),           {40, 525, 200, 575}};
     const struct COR BRANCO_PALE   = {al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b),     {40, 590, 200, 640}};
 
-    /* INSERIR TELA DE ESCOLHA DE CLIENTE OU SERVIDOR */
-    bool cliente = false;
+    /****************** Tela de escolha: servidor ou cliente *******************/
+    char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
+    int escolha;
+    while (true) {
+        escolha = menuEscolha(telinha, fila_eventos, logo, ip);
+        if (escolha != 1) break;   /* servidor ou janela fechada */
+
+        int r_ip = telaDigitarIP(telinha, fila_eventos, logo, blink,
+                                 ip_servidor, sizeof(ip_servidor));
+        if (r_ip == 1) break;                       /* IP confirmado */
+        if (r_ip == -1) { escolha = -1; break; }    /* janela fechada */
+        /* r_ip == 0: Esc, volta para o menu */
+    }
+    if (escolha == -1) round = false;   /* janela fechada no menu: pula o jogo e vai para a limpeza */
+    bool cliente = (escolha == 1);
+    if (cliente) printf("IP do servidor: %s\n", ip_servidor);
+    snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);   /* usado pela thread client() */
 
     //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )
 
     TextBox box;
     bool cursor_visible = true;
     ALLEGRO_USTR *last_submitted;
-
+    
     if (!cliente) {
       // void textbox_init(TextBox *tb, float x, float y, float w, float h, int max_chars);
       textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
@@ -220,11 +229,6 @@ int main() {
     /****************** Loop do jogo *******************/
     int pontuacao = 0;
     bool sair = false;
-    //bool cliente = true;
-
-    al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgb(172, 225, 57));
-    round = telaBase(telinha, "Iniciar", fontPixel, fila_eventos, false, true, 0);
-
     int quantRounds = 0;
 
     while (round) {
@@ -554,7 +558,6 @@ int main() {
                     undo(filaDeTracos, canvas, tela);
                     transpCliente(&dados, "UNDO");
                 }
-
             }
             else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
                 round = false;
@@ -578,10 +581,6 @@ int main() {
                     al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
                     al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
                     al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250, 200, 200, 0);
-
-                    /* Barra de texto */
-                    al_draw_filled_rounded_rectangle(350, telinha.y - 120, telinha.x - 300, telinha.y - 40, 15, 15, al_map_rgba(0, 0, 0, 90));
-                    al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250,200, 200, 0);
                 }
 
                 //char pontosTexto[32];
@@ -593,6 +592,11 @@ int main() {
                 al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
                 chatzinho(&chat, telinha, 150, font);
+
+                if (!cliente) {
+                    textbox_draw(&box, font, cursor_visible);
+                    al_draw_ustr(font, al_map_rgb(140, 220, 140), 40, 136, 0, last_submitted);
+                }
 
                 al_flip_display();
             }
@@ -639,7 +643,7 @@ int main() {
     al_destroy_timer(timer);
     al_destroy_display(tela);
 
-
+    
     if (!cliente) {
       al_ustr_free(last_submitted);
       textbox_destroy(&box);
