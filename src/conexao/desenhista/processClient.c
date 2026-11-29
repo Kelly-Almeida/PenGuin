@@ -39,7 +39,7 @@ void trim(char *str) {
     while (fim > inicio && isspace((unsigned char)*fim)) fim--;
 
     size_t novo_tamanho = (size_t)(fim - inicio + 1);
-    memmove(inicio, inicio + 1, novo_tamanho);
+    memmove(str, inicio, novo_tamanho);
     str[novo_tamanho] = '\0';
 }
 
@@ -211,13 +211,13 @@ void *chatClient(ALLEGRO_THREAD *thread, void *arg) {
             al_lock_mutex(msg->mutex);
             buffer_ten[receb] = '\0';
             buffer_ten[strcspn(buffer_ten, "\r\n")] = '\0';
+            trim(buffer_ten);
 
             printf("Correios!!! %s\n", buffer_ten);
 
             if (strcasecmp(buffer_ten, "FIM") == 0) {
                 msg->finalizar = true;
             } else {
-                trim(buffer_ten);
                 strcpy(msg->msg_in, buffer_ten);
                 strcpy(msg->msg_out, buffer_ten);
 
