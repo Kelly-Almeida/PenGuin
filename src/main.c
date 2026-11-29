@@ -26,8 +26,8 @@ void mensError(const char msg[]) {
 /* Tela de escolha entre servidor e cliente.
  * Retorna 0 = servidor, 1 = cliente, -1 = janela fechada (sair). */
 static int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *font,
-                       ALLEGRO_FONT *fontMaior, ALLEGRO_BITMAP *logo) {
-    const float bw = 400, bh = 90, gap = 40;
+                       ALLEGRO_FONT *fontMaior, ALLEGRO_BITMAP *logo, const char *ip_host) {
+    const float bw = 400, bh = 110, gap = 40;
     const float bx = (telinha.x - bw) / 2;
     const float by_serv = telinha.y / 2.0f - bh - gap / 2;
     const float by_cli  = telinha.y / 2.0f + gap / 2;
@@ -69,12 +69,25 @@ static int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *fo
 
             const char *rotulos[2] = { "Servidor (Adivinhar)", "Cliente (Desenhar)" };
             const float ys[2] = { by_serv, by_cli };
+            const int alt_maior = al_get_font_line_height(fontMaior);
+            const int alt_menor = al_get_font_line_height(font);
             for (int i = 0; i < 2; i++) {
                 ALLEGRO_COLOR fundo = (hover == i) ? al_map_rgb(90, 140, 230) : al_map_rgb(60, 100, 190);
                 al_draw_filled_rounded_rectangle(bx, ys[i], bx + bw, ys[i] + bh, 15, 15, fundo);
-                al_draw_text(fontMaior, al_map_rgb(255, 255, 255), telinha.x / 2.0f,
-                             ys[i] + (bh - al_get_font_line_height(fontMaior)) / 2,
-                             ALLEGRO_ALIGN_CENTRE, rotulos[i]);
+
+                if (i == 0) {
+                    /* botão do servidor: rótulo + IP deste computador logo abaixo */
+                    float topo = ys[i] + (bh - alt_maior - alt_menor) / 2.0f;
+                    al_draw_text(fontMaior, al_map_rgb(255, 255, 255), telinha.x / 2.0f, topo,
+                                 ALLEGRO_ALIGN_CENTRE, rotulos[i]);
+                    char ip_texto[64];
+                    snprintf(ip_texto, sizeof(ip_texto), "Seu IP: %s", ip_host);
+                    al_draw_text(font, al_map_rgb(210, 225, 255), telinha.x / 2.0f, topo + alt_maior,
+                                 ALLEGRO_ALIGN_CENTRE, ip_texto);
+                } else {
+                    al_draw_text(fontMaior, al_map_rgb(255, 255, 255), telinha.x / 2.0f,
+                                 ys[i] + (bh - alt_maior) / 2.0f, ALLEGRO_ALIGN_CENTRE, rotulos[i]);
+                }
             }
             al_draw_text(font, al_map_rgb(90, 90, 100), telinha.x / 2.0f, by_cli + bh + 40,
                          ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
@@ -82,6 +95,120 @@ static int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *fo
             al_flip_display();
         }
     }
+}
+
+/* Confere se o texto é um IPv4 no formato a.b.c.d (cada parte de 0 a 255). */
+static bool ipValido(const char *s) {
+    int a, b, c, d;
+    char resto;
+    if (sscanf(s, "%d.%d.%d.%d%c", &a, &b, &c, &d, &resto) != 4) return false;
+    return a >= 0 && a <= 255 && b >= 0 && b <= 255 &&
+           c >= 0 && c <= 255 && d >= 0 && d <= 255;
+}
+
+/* Tela onde o cliente digita o IP do servidor.
+ * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
+static int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_FONT *font,
+                         ALLEGRO_FONT *fontMaior, ALLEGRO_TIMER *blink,
+                         char *ip_out, size_t tam) {
+    const float bw = 400, bh = 70;
+    const float bx = (telinha.x - bw) / 2;
+    const float caixa_y = telinha.y / 2.0f - bh;
+    const float botao_y = telinha.y / 2.0f + 40;
+
+    TextBox caixa;
+    textbox_init(&caixa, bx, caixa_y, bw, bh, 15);   /* "255.255.255.255" tem 15 caracteres */
+    caixa.focused = true;
+
+    bool cursor_visivel = true, redesenhar = true, hover = false;
+    const char *erro = NULL;
+    int resultado = 0;
+
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
+        bool confirmar = false;
+
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            resultado = -1;
+            break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            if (ev.timer.source == blink) cursor_visivel = !cursor_visivel;
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            hover = ev.mouse.x >= bx && ev.mouse.x <= bx + bw &&
+                    ev.mouse.y >= botao_y && ev.mouse.y <= botao_y + bh;
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1) {
+                caixa.focused = point_in(&caixa, ev.mouse.x, ev.mouse.y);
+                if (caixa.focused) textbox_click(&caixa, font, ev.mouse.x);
+                if (hover) confirmar = true;
+            }
+        }
+        else if (ev.type == ALLEGRO_EVENT_KEY_CHAR) {
+            if (ev.keyboard.keycode == ALLEGRO_KEY_ESCAPE) {
+                resultado = 0;
+                break;
+            }
+            /* só aceita números e ponto; teclas de controle (setas, backspace...) passam */
+            int ch = ev.keyboard.unichar;
+            bool imprimivel = ch >= 32 && ch != 127;
+            if (caixa.focused && (!imprimivel || (ch >= '0' && ch <= '9') || ch == '.')) {
+                if (textbox_key_char(&caixa, font, &ev.keyboard)) confirmar = true;
+            }
+            cursor_visivel = true;
+            al_set_timer_count(blink, 0);
+            erro = NULL;
+        }
+
+        if (confirmar) {
+            char digitado[32];
+            al_ustr_to_buffer(caixa.text, digitado, sizeof(digitado));
+            if (digitado[0] == '\0') {
+                strncpy(ip_out, "127.0.0.1", tam - 1);   /* vazio = mesmo computador */
+                ip_out[tam - 1] = '\0';
+                resultado = 1;
+                break;
+            }
+            if (ipValido(digitado)) {
+                strncpy(ip_out, digitado, tam - 1);
+                ip_out[tam - 1] = '\0';
+                resultado = 1;
+                break;
+            }
+            erro = "IP inválido! Use o formato 192.168.0.1";
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+            al_clear_to_color(al_map_rgb(230, 240, 255));
+
+            al_draw_text(fontMaior, al_map_rgb(30, 30, 40), telinha.x / 2.0f, caixa_y - 110,
+                         ALLEGRO_ALIGN_CENTRE, "Digite o IP do servidor");
+            al_draw_text(font, al_map_rgb(90, 90, 100), telinha.x / 2.0f, caixa_y - 55,
+                         ALLEGRO_ALIGN_CENTRE, "(deixe vazio para jogar no mesmo computador)");
+
+            textbox_draw(&caixa, fontMaior, cursor_visivel);
+
+            ALLEGRO_COLOR fundo = hover ? al_map_rgb(90, 140, 230) : al_map_rgb(60, 100, 190);
+            al_draw_filled_rounded_rectangle(bx, botao_y, bx + bw, botao_y + bh, 15, 15, fundo);
+            al_draw_text(fontMaior, al_map_rgb(255, 255, 255), telinha.x / 2.0f,
+                         botao_y + (bh - al_get_font_line_height(fontMaior)) / 2,
+                         ALLEGRO_ALIGN_CENTRE, "Conectar");
+
+            if (erro)
+                al_draw_text(font, al_map_rgb(200, 40, 40), telinha.x / 2.0f, botao_y + bh + 30,
+                             ALLEGRO_ALIGN_CENTRE, erro);
+            al_draw_text(font, al_map_rgb(90, 90, 100), telinha.x / 2.0f, botao_y + bh + 75,
+                         ALLEGRO_ALIGN_CENTRE, "Enter para conectar  -  Esc para voltar");
+
+            al_flip_display();
+        }
+    }
+
+    textbox_destroy(&caixa);
+    return resultado;
 }
 
 int main() {
@@ -126,8 +253,6 @@ int main() {
 #endif
 
         r = obter_ip_ethernet(ip, sizeof(ip));
-        ip[0] = '1';
-
 #ifdef _WIN32
         WSACleanup();
 #endif
@@ -258,9 +383,21 @@ int main() {
     const struct COR BRANCO_PALE   = {al_map_rgb(BRANCO.r, BRANCO.g, BRANCO.b),     {40, 590, 200, 640}};
 
     /****************** Tela de escolha: servidor ou cliente *******************/
-    int escolha = menuEscolha(telinha, fila_eventos, font, fontMaior, logo);
+    char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
+    int escolha;
+    while (true) {
+        escolha = menuEscolha(telinha, fila_eventos, font, fontMaior, logo, ip);
+        if (escolha != 1) break;   /* servidor ou janela fechada */
+
+        int r_ip = telaDigitarIP(telinha, fila_eventos, font, fontMaior, blink,
+                                 ip_servidor, sizeof(ip_servidor));
+        if (r_ip == 1) break;                       /* IP confirmado */
+        if (r_ip == -1) { escolha = -1; break; }    /* janela fechada */
+        /* r_ip == 0: Esc, volta para o menu */
+    }
     if (escolha == -1) round = false;   /* janela fechada no menu: pula o jogo e vai para a limpeza */
     bool cliente = (escolha == 1);
+    if (cliente) printf("IP do servidor: %s\n", ip_servidor);
 
     //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )
 
