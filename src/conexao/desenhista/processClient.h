@@ -16,4 +16,5 @@ void *client(ALLEGRO_THREAD *thread, void *arg);
 void transpCliente(MSG_S *data, const char *msg);
 void *chatClient(ALLEGRO_THREAD *thread, void *arg);
 
+
 #endif // TESTC_SOCKCLIENT_H
