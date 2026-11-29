@@ -196,20 +196,26 @@ int main() {
 
     /****************** Tela de escolha: servidor ou cliente *******************/
     char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
+    char nome_dupla[32] = "";                          /* nome digitado pelo servidor (placar) */
     int escolha;
     while (true) {
         escolha = menuEscolha(telinha, fila_eventos, logo, ip);
-        if (escolha != 1) break;   /* servidor ou janela fechada */
+        if (escolha == -1) break;   /* janela fechada */
 
-        int r_ip = telaDigitarIP(telinha, fila_eventos, logo, blink,
-                                 ip_servidor, sizeof(ip_servidor));
-        if (r_ip == 1) break;                       /* IP confirmado */
-        if (r_ip == -1) { escolha = -1; break; }    /* janela fechada */
-        /* r_ip == 0: Esc, volta para o menu */
+        int r;
+        if (escolha == 1)
+            r = telaDigitarIP(telinha, fila_eventos, logo, blink, ip_servidor, sizeof(ip_servidor));
+        else
+            r = telaNomeDupla(telinha, fila_eventos, logo, blink, nome_dupla, sizeof(nome_dupla));
+
+        if (r == 1) break;                       /* confirmado */
+        if (r == -1) { escolha = -1; break; }    /* janela fechada */
+        /* r == 0: Esc, volta para o menu */
     }
     if (escolha == -1) round = false;   /* janela fechada no menu: pula o jogo e vai para a limpeza */
     bool cliente = (escolha == 1);
     if (cliente) printf("IP do servidor: %s\n", ip_servidor);
+    else if (escolha == 0) printf("Nome da dupla: %s\n", nome_dupla);
     snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);   /* usado pela thread client() */
 
     //else if (!cliente && ponto.x >= 350 && ponto.y >= telinha.y - 120 && ponto.x <= telinha.x - 300 && ponto.y <= telinha.y - 40 )

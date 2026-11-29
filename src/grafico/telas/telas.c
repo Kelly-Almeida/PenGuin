@@ -126,21 +126,31 @@ static bool ipValido(const char *s) {
            c >= 0 && c <= 255 && d >= 0 && d <= 255;
 }
 
-/* Tela onde o cliente digita o IP do servidor.
- * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
-int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
-                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam) {
+/* Configuração de uma tela de digitar texto (IP, nome da dupla...). */
+typedef struct {
+    const char *titulo, *subtitulo, *botao, *dica;
+    int max_chars;
+    bool (*aceita)(int ch);   /* quais caracteres imprimíveis podem ser digitados */
+    /* Valida o texto digitado; grava o resultado em out e retorna NULL,
+     * ou retorna a mensagem de erro para mostrar na tela. */
+    const char *(*validar)(const char *digitado, char *out, size_t tam);
+} TelaEntrada;
+
+/* Tela genérica de entrada de texto, no mesmo estilo dos menus.
+ * Retorna 1 = confirmado (resultado em out), 0 = voltar (Esc), -1 = janela fechada. */
+static int telaEntradaTexto(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                            ALLEGRO_TIMER *blink, const TelaEntrada *cfg, char *out, size_t tam) {
     ALLEGRO_FONT *fTitulo = fontePixel(28);
     ALLEGRO_FONT *fTexto  = fontePixel(24);   /* texto da caixa e do botão */
     ALLEGRO_FONT *fPeq    = fontePixel(14);
 
-    const float bw = 480, caixa_h = 80, botao_h = 90;
+    const float bw = 560, caixa_h = 80, botao_h = 90;
     const float bx = (telinha.x - bw) / 2;
     const float caixa_y = telinha.y * 0.5f;
     const float botao_y = caixa_y + caixa_h + 30;
 
     TextBox caixa;
-    textbox_init(&caixa, bx, caixa_y, bw, caixa_h, 15);   /* "255.255.255.255" tem 15 caracteres */
+    textbox_init(&caixa, bx, caixa_y, bw, caixa_h, cfg->max_chars);
     caixa.bg = al_map_rgb(255, 255, 255);
     caixa.fg = PRETO_TXT;
     caixa.borda = PRETO_TXT;
@@ -178,10 +188,10 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
                 resultado = 0;
                 break;
             }
-            /* só aceita números e ponto; teclas de controle (setas, backspace...) passam */
+            /* teclas de controle (setas, backspace...) sempre passam; o resto passa pelo filtro */
             int ch = ev.keyboard.unichar;
             bool imprimivel = ch >= 32 && ch != 127;
-            if (caixa.focused && (!imprimivel || (ch >= '0' && ch <= '9') || ch == '.')) {
+            if (caixa.focused && (!imprimivel || cfg->aceita(ch))) {
                 if (textbox_key_char(&caixa, fTexto, &ev.keyboard)) confirmar = true;
             }
             cursor_visivel = true;
@@ -190,21 +200,13 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
         }
 
         if (confirmar) {
-            char digitado[32];
+            char digitado[128];
             al_ustr_to_buffer(caixa.text, digitado, sizeof(digitado));
-            if (digitado[0] == '\0') {
-                strncpy(ip_out, "127.0.0.1", tam - 1);   /* vazio = mesmo computador */
-                ip_out[tam - 1] = '\0';
+            erro = cfg->validar(digitado, out, tam);
+            if (erro == NULL) {
                 resultado = 1;
                 break;
             }
-            if (ipValido(digitado)) {
-                strncpy(ip_out, digitado, tam - 1);
-                ip_out[tam - 1] = '\0';
-                resultado = 1;
-                break;
-            }
-            erro = "IP inválido! Use o formato 192.168.0.1";
         }
 
         if (redesenhar && al_is_event_queue_empty(fila)) {
@@ -212,22 +214,23 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
             desenharFundoMenu(telinha, logo);
 
             al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, caixa_y - 100,
-                         ALLEGRO_ALIGN_CENTRE, "Digite o IP do servidor");
-            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
-                         ALLEGRO_ALIGN_CENTRE, "(deixe vazio para jogar no mesmo computador)");
+                         ALLEGRO_ALIGN_CENTRE, cfg->titulo);
+            if (cfg->subtitulo)
+                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
+                             ALLEGRO_ALIGN_CENTRE, cfg->subtitulo);
 
             textbox_draw(&caixa, fTexto, cursor_visivel);
 
             desenharBotao(bx, botao_y, bw, botao_h, hover);
             al_draw_text(fTexto, PRETO_TXT, telinha.x / 2.0f,
                          botao_y + (botao_h - al_get_font_line_height(fTexto)) / 2,
-                         ALLEGRO_ALIGN_CENTRE, "Conectar");
+                         ALLEGRO_ALIGN_CENTRE, cfg->botao);
 
             if (erro)
                 al_draw_text(fPeq, al_map_rgb(190, 20, 20), telinha.x / 2.0f, botao_y + botao_h + 30,
                              ALLEGRO_ALIGN_CENTRE, erro);
             al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, botao_y + botao_h + 70,
-                         ALLEGRO_ALIGN_CENTRE, "Enter para conectar - Esc para voltar");
+                         ALLEGRO_ALIGN_CENTRE, cfg->dica);
 
             al_flip_display();
         }
@@ -238,6 +241,71 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
     al_destroy_font(fTexto);
     al_destroy_font(fPeq);
     return resultado;
+}
+
+/* ---------- Tela do IP (cliente) ---------- */
+
+static bool aceitaIP(int ch) {
+    return (ch >= '0' && ch <= '9') || ch == '.';
+}
+
+static const char *validarIP(const char *digitado, char *out, size_t tam) {
+    if (digitado[0] == '\0') digitado = "127.0.0.1";   /* vazio = mesmo computador */
+    else if (!ipValido(digitado)) return "IP inválido! Use o formato 192.168.0.1";
+    snprintf(out, tam, "%s", digitado);
+    return NULL;
+}
+
+/* Tela onde o cliente digita o IP do servidor.
+ * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
+int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam) {
+    const TelaEntrada cfg = {
+        .titulo    = "Digite o IP do servidor",
+        .subtitulo = "(deixe vazio para jogar no mesmo computador)",
+        .botao     = "Conectar",
+        .dica      = "Enter para conectar - Esc para voltar",
+        .max_chars = 15,                  /* "255.255.255.255" */
+        .aceita    = aceitaIP,
+        .validar   = validarIP,
+    };
+    return telaEntradaTexto(telinha, fila, logo, blink, &cfg, ip_out, tam);
+}
+
+/* ---------- Tela do nome da dupla (servidor) ---------- */
+
+/* Vírgula, ponto e vírgula e aspas quebrariam as colunas do .csv de recordes. */
+static bool aceitaNome(int ch) {
+    return ch != ',' && ch != ';' && ch != '"';
+}
+
+static const char *validarNome(const char *digitado, char *out, size_t tam) {
+    /* tira espaços do começo e do fim */
+    while (*digitado == ' ') digitado++;
+    size_t n = strlen(digitado);
+    while (n > 0 && digitado[n - 1] == ' ') n--;
+
+    if (n == 0) return "Digite o nome da dupla!";
+    if (n >= tam) n = tam - 1;
+    memcpy(out, digitado, n);
+    out[n] = '\0';
+    return NULL;
+}
+
+/* Tela onde o servidor digita o nome da dupla (para o placar de recordes).
+ * Retorna 1 = nome confirmado (gravado em nome_out), 0 = voltar ao menu, -1 = janela fechada. */
+int telaNomeDupla(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *nome_out, size_t tam) {
+    const TelaEntrada cfg = {
+        .titulo    = "Digite o nome da dupla",
+        .subtitulo = "(vai aparecer no placar de recordes)",
+        .botao     = "Continuar",
+        .dica      = "Enter para continuar - Esc para voltar",
+        .max_chars = 20,                  /* cabe na caixa com a fonte pixel 24 */
+        .aceita    = aceitaNome,
+        .validar   = validarNome,
+    };
+    return telaEntradaTexto(telinha, fila, logo, blink, &cfg, nome_out, tam);
 }
 
 bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *fila_eventos, bool vitoria, bool inicio, int pontuacao) {
