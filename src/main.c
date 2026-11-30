@@ -20,6 +20,9 @@
 
 #define FPS 60
 
+/* Nome usado pelo cliente no placar se o servidor não mandar o nome da dupla (INIT) */
+#define NOME_DUPLA_CLIENTE "Loren ipsum"
+
 int main() {
     /****************** Inicialização *******************/
     if (!al_init()) {
@@ -200,22 +203,29 @@ int main() {
         dados.mutex = al_create_mutex();
         dados.cond  = al_create_cond();
 
+
         TENT tent = {0};
         dados.msg_c = &dadosC;
         dadosC.tent = &tent;
         dadosC.resposta = "NADA";
 
         /****************** Tela de escolha: servidor ou cliente *******************/
-        char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";
+        char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
+        char nome_dupla[32] = "";                          /* nome digitado pelo servidor (placar) */
         int escolha;
         while (true) {
             escolha = menuEscolha(telinha, fila_eventos, logo, ip);
-            if (escolha != 1) break;
+            if (escolha == -1) break;   /* janela fechada */
 
-            int r_ip = telaDigitarIP(telinha, fila_eventos, logo, blink,
-                                     ip_servidor, sizeof(ip_servidor));
-            if (r_ip == 1) break;
-            if (r_ip == -1) { escolha = -1; break; }
+            //int r;
+            if (escolha == 1)
+                r = telaDigitarIP(telinha, fila_eventos, logo, blink, ip_servidor, sizeof(ip_servidor));
+            else
+                r = telaNomeDupla(telinha, fila_eventos, logo, blink, nome_dupla, sizeof(nome_dupla));
+
+            if (r == 1) break;                       /* confirmado */
+            if (r == -1) { escolha = -1; break; }    /* janela fechada */
+            /* r == 0: Esc, volta para o menu */
         }
 
         if (escolha == -1) {
@@ -228,16 +238,16 @@ int main() {
 
         bool cliente = (escolha == 1);
         if (cliente) printf("IP do servidor: %s\n", ip_servidor);
+        else printf("Nome da dupla: %s\n", nome_dupla);
         snprintf(dados.ip_servidor, sizeof(dados.ip_servidor), "%s", ip_servidor);
+        strcpy(dadosC.nomeDupla, nome_dupla);
 
         TextBox box;
         bool cursor_visible = true;
-        ALLEGRO_USTR *last_submitted = NULL;
 
         if (!cliente) {
             textbox_init(&box, 350, telinha.y - 120, (telinha.x - 300) - 350, 80, 255);
             box.focused = false;
-            last_submitted = al_ustr_new("");
         }
 
         /****************** Loop das rodadas *******************/
@@ -362,6 +372,11 @@ int main() {
                             if (tentativas == 0 && !vitoria) {
                                 transpServer(&dadosC, "FIM");
                             }
+                        }
+                        else if (strcmp(resposta.comando, "INIT") == 0) {
+                            char msgForm[256];
+                            snprintf(msgForm, sizeof(msgForm), "INIT %s", nome_dupla);
+                            transpServer(&dadosC, msgForm);
                         }
 
                         dados.evento = 0;
@@ -535,7 +550,6 @@ int main() {
                         char msg_env[256];
                         al_ustr_to_buffer(box.text, msg_env, sizeof(msg_env));
 
-                        al_ustr_assign(last_submitted, box.text);
                         printf("Submitted: %s\n", msg_env);
                         al_ustr_truncate(box.text, 0);
                         box.cursor = box.scroll = 0;
@@ -617,12 +631,12 @@ int main() {
                     al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
                     al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
+
                     chatzinho(&chat, telinha, 150, font);
                     al_draw_bitmap(menu, telinha.x - 110, 35, 0);
 
                     if (!cliente) {
                         textbox_draw(&box, font, cursor_visible);
-                        al_draw_ustr(font, al_map_rgb(140, 220, 140), 40, 136, 0, last_submitted);
                     }
 
                     al_flip_display();
@@ -649,10 +663,35 @@ int main() {
 
             printf("Pontuacao final da rodada: %d\n", pontuacao);
             round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+            if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
+                sair = true;
+                game = false;
+            }
 
             if (!vitoria) round = false;
             quantRounds++;
         }
+
+        /****************** Salva a pontuação no placar *******************/
+        /* Cada computador grava o seu próprio recordes.csv (na pasta de onde o jogo roda).
+         * O servidor usa o nome digitado; o cliente, o nome recebido do servidor. */
+        int posicao = -1;   /* posição desta partida no placar (-1 = não salvou) */
+        if (pontuacao > 0) {
+            /* o cliente usa o nome que o servidor mandou no INIT; se não chegou, usa o nome fixo */
+            char nome_placar[256];
+            al_lock_mutex(dadosC.mutex);
+            snprintf(nome_placar, sizeof(nome_placar), "%s",
+                     !cliente ? nome_dupla : (dadosC.nomeDupla[0] ? dadosC.nomeDupla : NOME_DUPLA_CLIENTE));
+            al_unlock_mutex(dadosC.mutex);
+            posicao = salvar_pontuacao(ARQUIVO_RECORDES, nome_placar, pontuacao);
+            if (posicao >= 0)
+                printf("Pontuacao salva: %s;%d (posicao %d)\n", nome_placar, pontuacao, posicao + 1);
+        }
+
+        /****************** Tela de recordes *******************/
+        /* não mostra se o jogador fechou a janela ou saiu com Ctrl+Q */
+        if (game && !telaRecordes(telinha, fila_eventos, logo, posicao))
+            game = false;
 
         al_destroy_mutex(dados.mutex);
         al_destroy_cond(dados.cond);
@@ -662,7 +701,6 @@ int main() {
         /*SCORE*/
 
         if (!cliente) {
-            al_ustr_free(last_submitted);
             textbox_destroy(&box);
         }
     }

@@ -2,6 +2,8 @@
 #include <allegro5/altime.h>
 #include "../graficos.h"
 #include "../../infraestrutura/text.h"
+#include "../../dados/csv.h"
+#include <stdlib.h>
 #include "telas.h"
 
 void mensError(const char msg[]) {
@@ -126,21 +128,31 @@ static bool ipValido(const char *s) {
            c >= 0 && c <= 255 && d >= 0 && d <= 255;
 }
 
-/* Tela onde o cliente digita o IP do servidor.
- * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
-int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
-                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam) {
+/* Configuração de uma tela de digitar texto (IP, nome da dupla...). */
+typedef struct {
+    const char *titulo, *subtitulo, *botao, *dica;
+    int max_chars;
+    bool (*aceita)(int ch);   /* quais caracteres imprimíveis podem ser digitados */
+    /* Valida o texto digitado; grava o resultado em out e retorna NULL,
+     * ou retorna a mensagem de erro para mostrar na tela. */
+    const char *(*validar)(const char *digitado, char *out, size_t tam);
+} TelaEntrada;
+
+/* Tela genérica de entrada de texto, no mesmo estilo dos menus.
+ * Retorna 1 = confirmado (resultado em out), 0 = voltar (Esc), -1 = janela fechada. */
+static int telaEntradaTexto(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                            ALLEGRO_TIMER *blink, const TelaEntrada *cfg, char *out, size_t tam) {
     ALLEGRO_FONT *fTitulo = fontePixel(28);
     ALLEGRO_FONT *fTexto  = fontePixel(24);   /* texto da caixa e do botão */
     ALLEGRO_FONT *fPeq    = fontePixel(14);
 
-    const float bw = 480, caixa_h = 80, botao_h = 90;
+    const float bw = 560, caixa_h = 80, botao_h = 90;
     const float bx = (telinha.x - bw) / 2;
     const float caixa_y = telinha.y * 0.5f;
     const float botao_y = caixa_y + caixa_h + 30;
 
     TextBox caixa;
-    textbox_init(&caixa, bx, caixa_y, bw, caixa_h, 15);   /* "255.255.255.255" tem 15 caracteres */
+    textbox_init(&caixa, bx, caixa_y, bw, caixa_h, cfg->max_chars);
     caixa.bg = al_map_rgb(255, 255, 255);
     caixa.fg = PRETO_TXT;
     caixa.borda = PRETO_TXT;
@@ -178,10 +190,10 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
                 resultado = 0;
                 break;
             }
-            /* só aceita números e ponto; teclas de controle (setas, backspace...) passam */
+            /* teclas de controle (setas, backspace...) sempre passam; o resto passa pelo filtro */
             int ch = ev.keyboard.unichar;
             bool imprimivel = ch >= 32 && ch != 127;
-            if (caixa.focused && (!imprimivel || (ch >= '0' && ch <= '9') || ch == '.')) {
+            if (caixa.focused && (!imprimivel || cfg->aceita(ch))) {
                 if (textbox_key_char(&caixa, fTexto, &ev.keyboard)) confirmar = true;
             }
             cursor_visivel = true;
@@ -190,21 +202,13 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
         }
 
         if (confirmar) {
-            char digitado[32];
+            char digitado[128];
             al_ustr_to_buffer(caixa.text, digitado, sizeof(digitado));
-            if (digitado[0] == '\0') {
-                strncpy(ip_out, "127.0.0.1", tam - 1);   /* vazio = mesmo computador */
-                ip_out[tam - 1] = '\0';
+            erro = cfg->validar(digitado, out, tam);
+            if (erro == NULL) {
                 resultado = 1;
                 break;
             }
-            if (ipValido(digitado)) {
-                strncpy(ip_out, digitado, tam - 1);
-                ip_out[tam - 1] = '\0';
-                resultado = 1;
-                break;
-            }
-            erro = "IP inválido! Use o formato 192.168.0.1";
         }
 
         if (redesenhar && al_is_event_queue_empty(fila)) {
@@ -212,22 +216,23 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
             desenharFundoMenu(telinha, logo);
 
             al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, caixa_y - 100,
-                         ALLEGRO_ALIGN_CENTRE, "Digite o IP do servidor");
-            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
-                         ALLEGRO_ALIGN_CENTRE, "(deixe vazio para jogar no mesmo computador)");
+                         ALLEGRO_ALIGN_CENTRE, cfg->titulo);
+            if (cfg->subtitulo)
+                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
+                             ALLEGRO_ALIGN_CENTRE, cfg->subtitulo);
 
             textbox_draw(&caixa, fTexto, cursor_visivel);
 
             desenharBotao(bx, botao_y, bw, botao_h, hover);
             al_draw_text(fTexto, PRETO_TXT, telinha.x / 2.0f,
                          botao_y + (botao_h - al_get_font_line_height(fTexto)) / 2,
-                         ALLEGRO_ALIGN_CENTRE, "Conectar");
+                         ALLEGRO_ALIGN_CENTRE, cfg->botao);
 
             if (erro)
                 al_draw_text(fPeq, al_map_rgb(190, 20, 20), telinha.x / 2.0f, botao_y + botao_h + 30,
                              ALLEGRO_ALIGN_CENTRE, erro);
             al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, botao_y + botao_h + 70,
-                         ALLEGRO_ALIGN_CENTRE, "Enter para conectar - Esc para voltar");
+                         ALLEGRO_ALIGN_CENTRE, cfg->dica);
 
             al_flip_display();
         }
@@ -238,6 +243,71 @@ int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
     al_destroy_font(fTexto);
     al_destroy_font(fPeq);
     return resultado;
+}
+
+/* ---------- Tela do IP (cliente) ---------- */
+
+static bool aceitaIP(int ch) {
+    return (ch >= '0' && ch <= '9') || ch == '.';
+}
+
+static const char *validarIP(const char *digitado, char *out, size_t tam) {
+    if (digitado[0] == '\0') digitado = "127.0.0.1";   /* vazio = mesmo computador */
+    else if (!ipValido(digitado)) return "IP inválido! Use o formato 192.168.0.1";
+    snprintf(out, tam, "%s", digitado);
+    return NULL;
+}
+
+/* Tela onde o cliente digita o IP do servidor.
+ * Retorna 1 = IP confirmado (gravado em ip_out), 0 = voltar ao menu, -1 = janela fechada. */
+int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *ip_out, size_t tam) {
+    const TelaEntrada cfg = {
+        .titulo    = "Digite o IP do servidor",
+        .subtitulo = "(deixe vazio para jogar no mesmo computador)",
+        .botao     = "Conectar",
+        .dica      = "Enter para conectar - Esc para voltar",
+        .max_chars = 15,                  /* "255.255.255.255" */
+        .aceita    = aceitaIP,
+        .validar   = validarIP,
+    };
+    return telaEntradaTexto(telinha, fila, logo, blink, &cfg, ip_out, tam);
+}
+
+/* ---------- Tela do nome da dupla (servidor) ---------- */
+
+/* Vírgula, ponto e vírgula e aspas quebrariam as colunas do .csv de recordes. */
+static bool aceitaNome(int ch) {
+    return ch != ',' && ch != ';' && ch != '"';
+}
+
+static const char *validarNome(const char *digitado, char *out, size_t tam) {
+    /* tira espaços do começo e do fim */
+    while (*digitado == ' ') digitado++;
+    size_t n = strlen(digitado);
+    while (n > 0 && digitado[n - 1] == ' ') n--;
+
+    if (n == 0) return "Digite o nome da dupla!";
+    if (n >= tam) n = tam - 1;
+    memcpy(out, digitado, n);
+    out[n] = '\0';
+    return NULL;
+}
+
+/* Tela onde o servidor digita o nome da dupla (para o placar de recordes).
+ * Retorna 1 = nome confirmado (gravado em nome_out), 0 = voltar ao menu, -1 = janela fechada. */
+int telaNomeDupla(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
+                  ALLEGRO_TIMER *blink, char *nome_out, size_t tam) {
+    const TelaEntrada cfg = {
+        .titulo    = "Digite o nome da dupla",
+        .subtitulo = "(vai aparecer no placar de recordes)",
+        .botao     = "Continuar",
+        .dica      = "Enter para continuar - Esc para voltar",
+        .max_chars = 20,                  /* cabe na caixa com a fonte pixel 24 */
+        .aceita    = aceitaNome,
+        .validar   = validarNome,
+    };
+    return telaEntradaTexto(telinha, fila, logo, blink, &cfg, nome_out, tam);
 }
 
 bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *fila_eventos, bool vitoria, bool inicio, int pontuacao) {
@@ -302,95 +372,139 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
 
 void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
-    int tam = 0;
-    float mult = 2.0;
-    char pontuacaoChar[40];
+    char pontuacaoChar[16];
     snprintf(pontuacaoChar, sizeof(pontuacaoChar), "%d", pontuacao);
 
-    if (pontuacao != 0){
-        tam = sizeof(pontuacaoChar);
-    }
-
-    if (pontuacao >= 1000) mult = 2.5;
-
     al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
-    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2, (telinha.y/4) + 230, ALLEGRO_ALIGN_CENTRE, pontuacaoChar);
     al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Vitória");
 
 }
 
 void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP) {
 
-    int tam = 0;
-    int mult = 15;
-    char pontuacaoChar[5];
+    char pontuacaoChar[16];
     snprintf(pontuacaoChar, sizeof(pontuacaoChar), "%d", pontuacao);
 
-    if (pontuacao != 0){
-        tam = sizeof(pontuacaoChar);
-    }
-
-    if (pontuacao >= 1000) mult = 20;
     al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
-    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2 - 50 - (tam*mult), (telinha.y/4) + 230, 0, pontuacaoChar);
+    al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2, (telinha.y/4) + 230, ALLEGRO_ALIGN_CENTRE, pontuacaoChar);
     al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Derrota");
 }
 
-bool menuT(TELA telinha, ALLEGRO_EVENT_QUEUE *fila_eventos ,ALLEGRO_FONT *font) {
+/* ---------- Tela de recordes (depois do fim do jogo) ---------- */
 
-    al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgba(0, 0, 0, 50));
-    al_draw_filled_rounded_rectangle((telinha.x/2) - 500, (telinha.y/2) - 350, (telinha.x/2) + 500, (telinha.y/2) + 350, 15, 15, al_map_rgb(255, 255, 255));
+/* Mostra o placar lido de ARQUIVO_RECORDES, com a linha da partida atual destacada.
+ * posicao_atual: posição retornada por salvar_pontuacao (0 = 1º lugar), ou -1 se não salvou.
+ * Retorna true para voltar ao menu, false se a janela foi fechada. */
+bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, int posicao_atual) {
+    ALLEGRO_FONT *fTitulo = fontePixel(32);
+    ALLEGRO_FONT *fLinha  = fontePixel(18);
+    ALLEGRO_FONT *fPeq    = fontePixel(14);
 
-    int btn1[4] = {telinha.x/2 - 260, (telinha.y/2) + 146, (telinha.x/2) - 40, (telinha.y/2) + 254};
-    al_draw_filled_rounded_rectangle(btn1[0], btn1[1], btn1[2], btn1[3], 15, 15, al_map_rgb(0, 0, 0));
-    al_draw_filled_rounded_rectangle(btn1[0] + 3, btn1[1] + 3, btn1[2] - 3, btn1[3] - 3, 15, 15, al_map_rgb(172, 225, 57));
+    /* ---- layout: logo no topo, título, painel com as linhas, botão embaixo ---- */
+    const float logo_fim = telinha.y * 0.08f + 160;
+    const float titulo_y = logo_fim + 30;
+    const float pw = 680, px = (telinha.x - pw) / 2;
+    const float painel_y = titulo_y + al_get_font_line_height(fTitulo) + 50;
+    const float linha_h = 40, pad = 20;
+    const float bw = 480, bh = 80;
+    const float bx = (telinha.x - bw) / 2, by = telinha.y - bh - 40;
 
-    al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x/2 -220, (telinha.y/2) + 180, 0, "sair");
+    /* quantas linhas cabem entre o painel e o botão (no máximo 10) */
+    int cabem = (int)((by - 30 - painel_y - 2 * pad) / linha_h);
+    if (cabem > 10) cabem = 10;
+    if (cabem < 1) cabem = 1;
 
-    int btn2[4] = {telinha.x/2 - 20, (telinha.y/2) + 146, (telinha.x/2) +220, (telinha.y/2) + 254};
-    al_draw_filled_rounded_rectangle(btn2[0], btn2[1], btn2[2], btn2[3], 15, 15, al_map_rgb(0, 0, 0));
-    al_draw_filled_rounded_rectangle(btn2[0] + 3, btn2[1] + 3, btn2[2] - 3, btn2[3] - 3, 15, 15, al_map_rgb(172, 225, 57));
+    /* lê o suficiente para mostrar o top e, se precisar, a linha da partida atual */
+    int ler = cabem;
+    if (posicao_atual + 1 > ler) ler = posicao_atual + 1;
+    recorde *lista = malloc(sizeof(recorde) * ler);
+    int quant = lista ? ler_recordes(ARQUIVO_RECORDES, lista, ler) : 0;
+    int mostrar = quant < cabem ? quant : cabem;
+    bool atual_fora = posicao_atual >= mostrar && posicao_atual < quant;   /* abaixo do top */
 
-    al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x/2 + 10, (telinha.y/2) + 180, 0, "jogar");
+    const float painel_h = 2 * pad + linha_h * (mostrar > 0 ? mostrar : 1) + (atual_fora ? linha_h : 0);
 
-    ALLEGRO_FONT *fontP = al_load_font("./resources/PressStart2P.ttf", 100, 0);
-    al_draw_text(fontP,al_map_rgb(0,0, 0) , telinha.x/2 - 210, (telinha.y/4) , 0, "Menu");
+    bool hover = false, redesenhar = true, resultado = true;
 
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
 
-    al_flip_display();
-
-    bool sair = false;
-    ALLEGRO_EVENT evento;
-    VEC ponto;
-    bool resp = true;
-
-    while (!sair) {
-        al_wait_for_event(fila_eventos, &evento);
-
-        if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
-            if (evento.mouse.button == 1) {
-                ponto.x = evento.mouse.x;
-                ponto.y = evento.mouse.y;
-
-                if (ponto.x >= btn1[0] && ponto.y >=  btn1[1] &&
-                    ponto.x <= btn1[2] && ponto.y <= btn1[3]) {
-                    sair = true;
-                    resp = false;
-                    }
-
-                if (ponto.x >= btn2[0] && ponto.y >=  btn2[1] &&
-                    ponto.x <= btn2[2] && ponto.y <= btn2[3]) {
-                    sair = true;
-                }
-
-            }
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            resultado = false;
+            break;
         }
-        else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
-            sair = true;
-            resp = false;
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            hover = dentro(ev.mouse.x, ev.mouse.y, bx, by, bw, bh);
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1 && hover) break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_KEY_DOWN &&
+                 (ev.keyboard.keycode == ALLEGRO_KEY_ENTER || ev.keyboard.keycode == ALLEGRO_KEY_ESCAPE)) {
+            break;
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+            desenharFundoMenu(telinha, logo);
+
+            al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, titulo_y, ALLEGRO_ALIGN_CENTRE, "Recordes");
+            if (posicao_atual >= 0) {
+                char sub[64];
+                snprintf(sub, sizeof(sub), "Vocês ficaram em %d lugar!", posicao_atual + 1);
+                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, titulo_y + al_get_font_line_height(fTitulo) + 15,
+                             ALLEGRO_ALIGN_CENTRE, sub);
+            }
+
+            /* painel branco com borda preta */
+            al_draw_filled_rounded_rectangle(px, painel_y, px + pw, painel_y + painel_h, 15, 15, PRETO_TXT);
+            al_draw_filled_rounded_rectangle(px + 3, painel_y + 3, px + pw - 3, painel_y + painel_h - 3, 15, 15,
+                                             al_map_rgb(255, 255, 255));
+
+            const float off = (linha_h - al_get_font_line_height(fLinha)) / 2;   /* centraliza o texto na linha */
+
+            if (quant == 0) {
+                al_draw_text(fLinha, CINZA_TXT, telinha.x / 2.0f, painel_y + pad + off,
+                             ALLEGRO_ALIGN_CENTRE, "Nenhum recorde ainda");
+            }
+
+            for (int k = 0; k < mostrar + (atual_fora ? 1 : 0); k++) {
+                int i = (k < mostrar) ? k : posicao_atual;   /* última linha extra = partida atual */
+                float y = painel_y + pad + k * linha_h;
+
+                if (i == posicao_atual)   /* destaca a partida que acabou de terminar */
+                    al_draw_filled_rectangle(px + 10, y, px + pw - 10, y + linha_h, VERDE_HOVER);
+
+                char pos[16], pts[16];
+                snprintf(pos, sizeof(pos), "%d.", i + 1);
+                snprintf(pts, sizeof(pts), "%d", lista[i].pontuacao);
+
+                al_draw_text(fLinha, PRETO_TXT, px + 30, y + off, 0, pos);
+
+                /* recorta o nome para não invadir a coluna da pontuação */
+                int cx, cy, cw, ch;
+                al_get_clipping_rectangle(&cx, &cy, &cw, &ch);
+                al_set_clipping_rectangle(px + 110, y, pw - 110 - 160, linha_h);
+                al_draw_text(fLinha, PRETO_TXT, px + 110, y + off, 0, lista[i].nome);
+                al_set_clipping_rectangle(cx, cy, cw, ch);
+
+                al_draw_text(fLinha, PRETO_TXT, px + pw - 30, y + off, ALLEGRO_ALIGN_RIGHT, pts);
+            }
+
+            desenharBotao(bx, by, bw, bh, hover);
+            al_draw_text(fLinha, PRETO_TXT, telinha.x / 2.0f, by + (bh - al_get_font_line_height(fLinha)) / 2,
+                         ALLEGRO_ALIGN_CENTRE, "Voltar ao menu");
+
+            al_flip_display();
         }
     }
-    al_destroy_font(fontP);
 
-    return resp;
+    free(lista);
+    al_destroy_font(fTitulo);
+    al_destroy_font(fLinha);
+    al_destroy_font(fPeq);
+    return resultado;
 }
