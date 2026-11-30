@@ -2,6 +2,7 @@
 #include "stdio.h"
 #include "stdlib.h"
 #include <string.h>
+#include <stdbool.h>
 
 deck* novo_deck(FILE *fptr, char dificuldade){
   deck *d = malloc(sizeof(deck));
@@ -75,86 +76,109 @@ void destroy_deck(deck* d){
 
 /****************** Placar de recordes *******************/
 
-typedef struct {
-  char nome[256];   // mesmo tamanho do buffer de leitura da linha
-  int pontuacao;
-  int ordem;        // posição de chegada, para desempatar (quem fez primeiro fica na frente)
-} recorde;
+/* Intercalação do merge sort (código do professor), adaptada para recordes em ordem DEcrescente de pontuação. */
 
-static int comparar_recordes(const void *a, const void *b) {
-  const recorde *ra = a, *rb = b;
-  if (ra->pontuacao != rb->pontuacao)
-    return (rb->pontuacao > ra->pontuacao) - (rb->pontuacao < ra->pontuacao);  // maior primeiro
-  return ra->ordem - rb->ordem;
+// Junta a[0..na) e b[0..nb), ambos em ordem decrescente de pontuação, em r[0..na+nb).
+// Pré-condições: r com pelo menos na + nb posições; a e b ordenados.
+static void intercalar(const recorde a[], int na, const recorde b[], int nb, recorde r[]) {
+  int i = 0, j = 0, k = 0;                 // i: cabeça de a, j: cabeça de b, k: próxima posição de r
+  while (i < na && j < nb) {
+    if (a[i].pontuacao >= b[j].pontuacao) r[k++] = a[i++];   // >= : no empate, sai o de a (mantém a ordem antiga)
+    else                                  r[k++] = b[j++];
+  }
+  while (i < na) r[k++] = a[i++];          // sobrou de a
+  while (j < nb) r[k++] = b[j++];          // sobrou de b
+}
+
+
+/* Lê uma linha "nome;pontuacao" para r. Retorna false para cabeçalho ou linha inválida. */
+static bool ler_linha_recorde(char *linha, recorde *r) {
+  linha[strcspn(linha, "\r\n")] = '\0';
+
+  char *sep = strrchr(linha, ';');
+  if (!sep) return false;                   // linha vazia ou inválida
+  *sep = '\0';
+
+  char *fim;
+  long p = strtol(sep + 1, &fim, 10);
+  if (fim == sep + 1) return false;         // cabeçalho ("pontuacao") ou número inválido
+
+  snprintf(r->nome, sizeof(r->nome), "%s", linha);
+  r->pontuacao = (int)p;
+  return true;
+}
+
+int ler_recordes(const char *caminho, recorde *lista, int max) {
+  FILE *f = fopen(caminho, "r");
+  if (!f) return 0;
+
+  char linha[256];
+  int quant = 0;
+  while (quant < max && fgets(linha, sizeof(linha), f)) {
+    if (ler_linha_recorde(linha, &lista[quant])) quant++;
+  }
+  fclose(f);
+  return quant;
 }
 
 int salvar_pontuacao(const char *caminho, const char *nome, int pontuacao) {
   int capacidade = 16, quant = 0;
-  recorde *lista = malloc(sizeof(recorde) * capacidade);
-  if (!lista) return -1;
+  recorde *antigos = malloc(sizeof(recorde) * capacidade);
+  if (!antigos) return -1;
 
-  // 1) lê os recordes que já existem (se o arquivo ainda não existe, começa vazio)
+  // 1) lê os recordes que já existem. O arquivo é sempre gravado ordenado, então
+  //    `antigos` já está em ordem decrescente (ou vazio, se o arquivo não existe).
   FILE *f = fopen(caminho, "r");
   if (f) {
     char linha[256];
+    recorde r;
     while (fgets(linha, sizeof(linha), f)) {
-      linha[strcspn(linha, "\r\n")] = '\0';
-
-      char *sep = strrchr(linha, ';');
-      if (!sep) continue;                       // linha vazia ou inválida
-      *sep = '\0';
-
-      char *fim;
-      long p = strtol(sep + 1, &fim, 10);
-      if (fim == sep + 1) continue;             // cabeçalho ("pontuacao") ou número inválido
+      if (!ler_linha_recorde(linha, &r)) continue;
 
       if (quant == capacidade) {
         capacidade *= 2;
-        recorde *nova = realloc(lista, sizeof(recorde) * capacidade);
-        if (!nova) { fclose(f); free(lista); return -1; }
-        lista = nova;
+        recorde *nova = realloc(antigos, sizeof(recorde) * capacidade);
+        if (!nova) { fclose(f); free(antigos); return -1; }
+        antigos = nova;
       }
-      snprintf(lista[quant].nome, sizeof(lista[quant].nome), "%s", linha);
-      lista[quant].pontuacao = (int)p;
-      lista[quant].ordem = quant;
-      quant++;
+      antigos[quant++] = r;
     }
     fclose(f);
   }
 
-  // 2) adiciona a nova pontuação
-  if (quant == capacidade) {
-    recorde *nova = realloc(lista, sizeof(recorde) * (capacidade + 1));
-    if (!nova) { free(lista); return -1; }
-    lista = nova;
-  }
-  snprintf(lista[quant].nome, sizeof(lista[quant].nome), "%s", (nome && nome[0]) ? nome : "Sem nome");
+  // 2) a pontuação nova: uma lista de 1 elemento, que já está ordenada
+  recorde novo;
+  snprintf(novo.nome, sizeof(novo.nome), "%s", (nome && nome[0]) ? nome : "Sem nome");
   // ';' e quebras de linha quebrariam o arquivo: troca por espaço
-  for (char *c = lista[quant].nome; *c; c++)
+  for (char *c = novo.nome; *c; c++)
     if (*c == ';' || *c == '\n' || *c == '\r') *c = ' ';
-  lista[quant].pontuacao = pontuacao;
-  lista[quant].ordem = quant;
-  quant++;
+  novo.pontuacao = pontuacao;
 
-  // 3) ordena da maior para a menor pontuação
-  qsort(lista, quant, sizeof(recorde), comparar_recordes);
+  // 3) junta as duas listas ordenadas. No empate sai o de `antigos` primeiro,
+  //    então a nova pontuação fica depois de todas as antigas maiores ou iguais a ela.
+  recorde *todos = malloc(sizeof(recorde) * (quant + 1));
+  if (!todos) { free(antigos); return -1; }
+  intercalar(antigos, quant, &novo, 1, todos);
+
+  int posicao = 0;   // quantos antigos ficaram na frente da nova pontuação
+  while (posicao < quant && antigos[posicao].pontuacao >= pontuacao) posicao++;
+  free(antigos);
 
   // 4) reescreve o arquivo inteiro
   f = fopen(caminho, "w");
   if (!f) {
     perror("Erro ao salvar os recordes");
-    free(lista);
+    free(todos);
     return -1;
   }
   fprintf(f, "nome;pontuacao\n");
-  for (int i = 0; i < quant; i++)
-    fprintf(f, "%s;%d\n", lista[i].nome, lista[i].pontuacao);
+  for (int i = 0; i < quant + 1; i++)
+    fprintf(f, "%s;%d\n", todos[i].nome, todos[i].pontuacao);
   fclose(f);
 
-  free(lista);
-  return 0;
+  free(todos);
+  return posicao;
 }
-
 
 /*
 

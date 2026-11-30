@@ -2,6 +2,8 @@
 #include <allegro5/altime.h>
 #include "../graficos.h"
 #include "../../infraestrutura/text.h"
+#include "../../dados/csv.h"
+#include <stdlib.h>
 #include "telas.h"
 
 void mensError(const char msg[]) {
@@ -387,4 +389,122 @@ void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *
     al_draw_text(fontP, al_map_rgb(0,0,0), telinha.x/4 + 110, (telinha.y/4) + 130, 0, "Pontuação total: ");
     al_draw_text(font, al_map_rgb(0,0,0), telinha.x/2, (telinha.y/4) + 230, ALLEGRO_ALIGN_CENTRE, pontuacaoChar);
     al_draw_text(font,al_map_rgb(0,0, 0) , telinha.x/2 - 270, (telinha.y/4) , 0, "Derrota");
+}
+
+/* ---------- Tela de recordes (depois do fim do jogo) ---------- */
+
+/* Mostra o placar lido de ARQUIVO_RECORDES, com a linha da partida atual destacada.
+ * posicao_atual: posição retornada por salvar_pontuacao (0 = 1º lugar), ou -1 se não salvou.
+ * Retorna true para voltar ao menu, false se a janela foi fechada. */
+bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, int posicao_atual) {
+    ALLEGRO_FONT *fTitulo = fontePixel(32);
+    ALLEGRO_FONT *fLinha  = fontePixel(18);
+    ALLEGRO_FONT *fPeq    = fontePixel(14);
+
+    /* ---- layout: logo no topo, título, painel com as linhas, botão embaixo ---- */
+    const float logo_fim = telinha.y * 0.08f + 160;
+    const float titulo_y = logo_fim + 30;
+    const float pw = 680, px = (telinha.x - pw) / 2;
+    const float painel_y = titulo_y + al_get_font_line_height(fTitulo) + 50;
+    const float linha_h = 40, pad = 20;
+    const float bw = 480, bh = 80;
+    const float bx = (telinha.x - bw) / 2, by = telinha.y - bh - 40;
+
+    /* quantas linhas cabem entre o painel e o botão (no máximo 10) */
+    int cabem = (int)((by - 30 - painel_y - 2 * pad) / linha_h);
+    if (cabem > 10) cabem = 10;
+    if (cabem < 1) cabem = 1;
+
+    /* lê o suficiente para mostrar o top e, se precisar, a linha da partida atual */
+    int ler = cabem;
+    if (posicao_atual + 1 > ler) ler = posicao_atual + 1;
+    recorde *lista = malloc(sizeof(recorde) * ler);
+    int quant = lista ? ler_recordes(ARQUIVO_RECORDES, lista, ler) : 0;
+    int mostrar = quant < cabem ? quant : cabem;
+    bool atual_fora = posicao_atual >= mostrar && posicao_atual < quant;   /* abaixo do top */
+
+    const float painel_h = 2 * pad + linha_h * (mostrar > 0 ? mostrar : 1) + (atual_fora ? linha_h : 0);
+
+    bool hover = false, redesenhar = true, resultado = true;
+
+    while (true) {
+        ALLEGRO_EVENT ev;
+        al_wait_for_event(fila, &ev);
+
+        if (ev.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            resultado = false;
+            break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_TIMER) {
+            redesenhar = true;
+        }
+        else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            hover = dentro(ev.mouse.x, ev.mouse.y, bx, by, bw, bh);
+            if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1 && hover) break;
+        }
+        else if (ev.type == ALLEGRO_EVENT_KEY_DOWN &&
+                 (ev.keyboard.keycode == ALLEGRO_KEY_ENTER || ev.keyboard.keycode == ALLEGRO_KEY_ESCAPE)) {
+            break;
+        }
+
+        if (redesenhar && al_is_event_queue_empty(fila)) {
+            redesenhar = false;
+            desenharFundoMenu(telinha, logo);
+
+            al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, titulo_y, ALLEGRO_ALIGN_CENTRE, "Recordes");
+            if (posicao_atual >= 0) {
+                char sub[64];
+                snprintf(sub, sizeof(sub), "Vocês ficaram em %d lugar!", posicao_atual + 1);
+                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, titulo_y + al_get_font_line_height(fTitulo) + 15,
+                             ALLEGRO_ALIGN_CENTRE, sub);
+            }
+
+            /* painel branco com borda preta */
+            al_draw_filled_rounded_rectangle(px, painel_y, px + pw, painel_y + painel_h, 15, 15, PRETO_TXT);
+            al_draw_filled_rounded_rectangle(px + 3, painel_y + 3, px + pw - 3, painel_y + painel_h - 3, 15, 15,
+                                             al_map_rgb(255, 255, 255));
+
+            const float off = (linha_h - al_get_font_line_height(fLinha)) / 2;   /* centraliza o texto na linha */
+
+            if (quant == 0) {
+                al_draw_text(fLinha, CINZA_TXT, telinha.x / 2.0f, painel_y + pad + off,
+                             ALLEGRO_ALIGN_CENTRE, "Nenhum recorde ainda");
+            }
+
+            for (int k = 0; k < mostrar + (atual_fora ? 1 : 0); k++) {
+                int i = (k < mostrar) ? k : posicao_atual;   /* última linha extra = partida atual */
+                float y = painel_y + pad + k * linha_h;
+
+                if (i == posicao_atual)   /* destaca a partida que acabou de terminar */
+                    al_draw_filled_rectangle(px + 10, y, px + pw - 10, y + linha_h, VERDE_HOVER);
+
+                char pos[16], pts[16];
+                snprintf(pos, sizeof(pos), "%d.", i + 1);
+                snprintf(pts, sizeof(pts), "%d", lista[i].pontuacao);
+
+                al_draw_text(fLinha, PRETO_TXT, px + 30, y + off, 0, pos);
+
+                /* recorta o nome para não invadir a coluna da pontuação */
+                int cx, cy, cw, ch;
+                al_get_clipping_rectangle(&cx, &cy, &cw, &ch);
+                al_set_clipping_rectangle(px + 110, y, pw - 110 - 160, linha_h);
+                al_draw_text(fLinha, PRETO_TXT, px + 110, y + off, 0, lista[i].nome);
+                al_set_clipping_rectangle(cx, cy, cw, ch);
+
+                al_draw_text(fLinha, PRETO_TXT, px + pw - 30, y + off, ALLEGRO_ALIGN_RIGHT, pts);
+            }
+
+            desenharBotao(bx, by, bw, bh, hover);
+            al_draw_text(fLinha, PRETO_TXT, telinha.x / 2.0f, by + (bh - al_get_font_line_height(fLinha)) / 2,
+                         ALLEGRO_ALIGN_CENTRE, "Voltar ao menu");
+
+            al_flip_display();
+        }
+    }
+
+    free(lista);
+    al_destroy_font(fTitulo);
+    al_destroy_font(fLinha);
+    al_destroy_font(fPeq);
+    return resultado;
 }

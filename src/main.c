@@ -611,8 +611,6 @@ int main() {
                     al_draw_scaled_bitmap(logo, 0, 0, 600, 220, 30, 30, 220, 80, 0);
                     al_draw_scaled_bitmap(canvas, 0.0, 0.0, canvas_w * scaling, canvas_h * scaling, x_offset, y_offset, canvas_w, canvas_h, 0);
 
-                    int ndLen = strlen(dadosC.nomeDupla);
-                    al_draw_text(font, PRETO_PALE.cor,telinha.x/2 - ndLen - 10, 114, 0, dadosC.nomeDupla);
 
                     chatzinho(&chat, telinha, 150, font);
 
@@ -655,8 +653,9 @@ int main() {
         }
 
         /****************** Salva a pontuação no placar *******************/
-        /* Cada computador grava o seu próprio resources/recordes.csv.
+        /* Cada computador grava o seu próprio recordes.csv (na pasta de onde o jogo roda).
          * O servidor usa o nome digitado; o cliente, o nome recebido do servidor. */
+        int posicao = -1;   /* posição desta partida no placar (-1 = não salvou) */
         if (pontuacao > 0) {
             /* o cliente usa o nome que o servidor mandou no INIT; se não chegou, usa o nome fixo */
             char nome_placar[256];
@@ -664,9 +663,15 @@ int main() {
             snprintf(nome_placar, sizeof(nome_placar), "%s",
                      !cliente ? nome_dupla : (dadosC.nomeDupla[0] ? dadosC.nomeDupla : NOME_DUPLA_CLIENTE));
             al_unlock_mutex(dadosC.mutex);
-            if (salvar_pontuacao(ARQUIVO_RECORDES, nome_placar, pontuacao) == 0)
-                printf("Pontuacao salva: %s;%d\n", nome_placar, pontuacao);
+            posicao = salvar_pontuacao(ARQUIVO_RECORDES, nome_placar, pontuacao);
+            if (posicao >= 0)
+                printf("Pontuacao salva: %s;%d (posicao %d)\n", nome_placar, pontuacao, posicao + 1);
         }
+
+        /****************** Tela de recordes *******************/
+        /* não mostra se o jogador fechou a janela ou saiu com Ctrl+Q */
+        if (game && !telaRecordes(telinha, fila_eventos, logo, posicao))
+            game = false;
 
         al_destroy_mutex(dados.mutex);
         al_destroy_cond(dados.cond);
