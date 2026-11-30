@@ -684,6 +684,10 @@ int main() {
     }
 
     destroyFila(filaDeTracos);
+    destroy_deck(faceis);
+    destroy_deck(medias);
+    destroy_deck(dificeis);
+    
     al_destroy_font(font);
     al_destroy_font(fontMaior);
     al_destroy_font(fontPixel);

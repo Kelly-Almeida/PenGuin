@@ -76,8 +76,6 @@ void destroy_deck(deck* d){
 
 /****************** Placar de recordes *******************/
 
-/* Intercalação do merge sort (código do professor), adaptada para recordes em ordem DEcrescente de pontuação. */
-
 // Junta a[0..na) e b[0..nb), ambos em ordem decrescente de pontuação, em r[0..na+nb).
 // Pré-condições: r com pelo menos na + nb posições; a e b ordenados.
 static void intercalar(const recorde a[], int na, const recorde b[], int nb, recorde r[]) {
