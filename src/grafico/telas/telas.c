@@ -508,3 +508,63 @@ bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
     al_destroy_font(fPeq);
     return resultado;
 }
+
+
+bool menuT(TELA telinha, ALLEGRO_EVENT_QUEUE *fila_eventos ,ALLEGRO_FONT *font) {
+
+    al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgba(0, 0, 0, 50));
+    al_draw_filled_rounded_rectangle((telinha.x/2) - 500, (telinha.y/2) - 350, (telinha.x/2) + 500, (telinha.y/2) + 350, 15, 15, al_map_rgb(255, 255, 255));
+
+    int btn1[4] = {telinha.x/2 - 260, (telinha.y/2) + 146, (telinha.x/2) - 40, (telinha.y/2) + 254};
+    al_draw_filled_rounded_rectangle(btn1[0], btn1[1], btn1[2], btn1[3], 15, 15, al_map_rgb(0, 0, 0));
+    al_draw_filled_rounded_rectangle(btn1[0] + 3, btn1[1] + 3, btn1[2] - 3, btn1[3] - 3, 15, 15, al_map_rgb(172, 225, 57));
+
+    al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x/2 -220, (telinha.y/2) + 180, 0, "sair");
+
+    int btn2[4] = {telinha.x/2 - 20, (telinha.y/2) + 146, (telinha.x/2) +220, (telinha.y/2) + 254};
+    al_draw_filled_rounded_rectangle(btn2[0], btn2[1], btn2[2], btn2[3], 15, 15, al_map_rgb(0, 0, 0));
+    al_draw_filled_rounded_rectangle(btn2[0] + 3, btn2[1] + 3, btn2[2] - 3, btn2[3] - 3, 15, 15, al_map_rgb(172, 225, 57));
+
+    al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x/2 + 10, (telinha.y/2) + 180, 0, "jogar");
+
+    ALLEGRO_FONT *fontP = al_load_font("./resources/PressStart2P.ttf", 100, 0);
+    al_draw_text(fontP,al_map_rgb(0,0, 0) , telinha.x/2 - 210, (telinha.y/4) , 0, "Menu");
+
+
+    al_flip_display();
+
+    bool sair = false;
+    ALLEGRO_EVENT evento;
+    VEC ponto;
+    bool resp = true;
+
+    while (!sair) {
+        al_wait_for_event(fila_eventos, &evento);
+
+        if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+            if (evento.mouse.button == 1) {
+                ponto.x = evento.mouse.x;
+                ponto.y = evento.mouse.y;
+
+                if (ponto.x >= btn1[0] && ponto.y >=  btn1[1] &&
+                    ponto.x <= btn1[2] && ponto.y <= btn1[3]) {
+                    sair = true;
+                    resp = false;
+                    }
+
+                if (ponto.x >= btn2[0] && ponto.y >=  btn2[1] &&
+                    ponto.x <= btn2[2] && ponto.y <= btn2[3]) {
+                    sair = true;
+                }
+
+            }
+        }
+        else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
+            sair = true;
+            resp = false;
+        }
+    }
+    al_destroy_font(fontP);
+
+    return resp;
+}
