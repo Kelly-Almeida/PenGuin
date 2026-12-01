@@ -603,6 +603,8 @@ int main() {
                         char tentativasChar[4];
                         snprintf(tentativasChar, sizeof(tentativasChar), "%d", tentativas);
                         al_draw_text(fontMaior, PRETO_PALE.cor, telinha.x * 0.5, 35, 0, tentativasChar);
+                        al_draw_text(font, al_map_rgb(0, 100, 180), telinha.x * 0.02, 160, ALLEGRO_ALIGN_LEFT, "IP da sala:");
+                        al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x * 0.02, 200, ALLEGRO_ALIGN_LEFT, ip);
                         al_draw_scaled_bitmap(coracao, 0, 0, 250, 250, 1000, 20, 75, 75, 0);
                         al_draw_scaled_bitmap(livros, 0, 0, al_get_bitmap_width(livros), al_get_bitmap_height(livros), 50, telinha.y - 250, 200, 200, 0);
                     }
