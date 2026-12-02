@@ -1,5 +1,8 @@
 /*
- * Obtém o IP privado (IPv4) da interface Ethernet e grava em um buffer.
+ * Obtém o IP privado (IPv4) do computador e grava em um buffer.
+ *
+ * Prioridade: 1) cabo (Ethernet)   2) Wi-Fi
+ * Assim, se o cabo estiver conectado usamos ele; se não, usamos o Wi-Fi.
  *
  * Compilar:
  *   Linux:           gcc ip_privado.c -o ip_privado
@@ -19,27 +22,42 @@
 #pragma comment(lib, "ws2_32.lib")
 #else
 #include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #endif
 
 #include <stdio.h>
 #include <string.h>
+#include "checkip.h"
 
- /*
-  * Grava em `buf` o IP (ex.: "10.0.0.5") da primeira interface Ethernet encontrada.
-  * `tamanho` deve ser pelo menos INET_ADDRSTRLEN (16).
-  * Retorna 0 em caso de sucesso, -1 se não encontrou ou em caso de erro.
-  */
+/* Tipos de interface, em ordem de preferência (menor = melhor) */
+#define TIPO_NENHUM   0
+#define TIPO_ETHERNET 1
+#define TIPO_WIFI     2
+
+/* 169.254.x.x é o endereço que o sistema inventa quando não conseguiu IP do roteador
+ * (sem DHCP). Ninguém consegue se conectar nele, então ignoramos. */
+static int eh_link_local(const struct in_addr *endereco) {
+    unsigned long ip = ntohl(endereco->s_addr);
+    return (ip >> 16) == ((169u << 8) | 254u);
+}
 
 #ifdef _WIN32
 /* ===================== Windows ===================== */
-int obter_ip_ethernet(char* buf, size_t tamanho) {
+
+static int tipo_interface(const IP_ADAPTER_ADDRESSES *a) {
+    if (a->IfType == IF_TYPE_ETHERNET_CSMACD) return TIPO_ETHERNET;
+    if (a->IfType == IF_TYPE_IEEE80211)       return TIPO_WIFI;
+    return TIPO_NENHUM;
+}
+
+int obter_ip_rede(char* buf, size_t tamanho) {
     ULONG tam_lista = 15000; /* tamanho inicial recomendado pela Microsoft */
     IP_ADAPTER_ADDRESSES* adaptadores = NULL;
     ULONG ret;
     int tentativas = 0;
-    int resultado = -1;
+    int melhor = TIPO_NENHUM; /* tipo do melhor IP encontrado até agora */
     ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
 
     if (buf == NULL || tamanho < INET_ADDRSTRLEN) return -1;
@@ -61,45 +79,43 @@ int obter_ip_ethernet(char* buf, size_t tamanho) {
         return -1;
     }
 
-    for (IP_ADAPTER_ADDRESSES* a = adaptadores; a != NULL && resultado != 0; a = a->Next) {
-        /* Só interfaces Ethernet ativas */
-        if (a->OperStatus != IfOperStatusUp) continue;
-        if (a->IfType != IF_TYPE_ETHERNET_CSMACD) continue;
+    for (IP_ADAPTER_ADDRESSES* a = adaptadores; a != NULL; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp) continue;   /* só interfaces conectadas */
 
-        IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress;
-        if (u == NULL) continue;
+        int tipo = tipo_interface(a);
+        if (tipo == TIPO_NENHUM) continue;
+        if (melhor != TIPO_NENHUM && tipo >= melhor) continue; /* já temos um igual ou melhor */
 
-        struct sockaddr_in* pAddr = (struct sockaddr_in*)u->Address.lpSockaddr;
-        if (inet_ntop(AF_INET, &pAddr->sin_addr, buf, tamanho) != NULL) {
-            resultado = 0;
+        for (IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u != NULL; u = u->Next) {
+            struct sockaddr_in* pAddr = (struct sockaddr_in*)u->Address.lpSockaddr;
+            if (eh_link_local(&pAddr->sin_addr)) continue;
+            if (inet_ntop(AF_INET, &pAddr->sin_addr, buf, tamanho) != NULL) {
+                melhor = tipo;
+                break;
+            }
         }
     }
 
     free(adaptadores);
-    return resultado;
+    return melhor == TIPO_NENHUM ? -1 : 0;
 }
 
 #else
 /* ===================== Linux / Unix ===================== */
 
-/* Retorna 1 se o nome é de uma interface Ethernet, 0 caso contrário.
- *   en  -> enp3s0, eno1, ens33 (nomes previsíveis do systemd)
- *   eth -> eth0                (esquema antigo) */
-static int eh_ethernet(const char* nome) {
-    static const char* prefixos[] = { "en", "eth" };
-    size_t i;
-
-    for (i = 0; i < sizeof(prefixos) / sizeof(prefixos[0]); i++) {
-        if (strncmp(nome, prefixos[i], strlen(prefixos[i])) == 0) {
-            return 1;
-        }
-    }
-    return 0;
+/* Descobre o tipo pelo nome da interface:
+ *   en  -> enp3s0, eno1, ens33 (Ethernet, nomes do systemd)
+ *   eth -> eth0                (Ethernet, esquema antigo)
+ *   wl  -> wlo1, wlp2s0, wlan0 (Wi-Fi) */
+static int tipo_interface(const char* nome) {
+    if (strncmp(nome, "en", 2) == 0 || strncmp(nome, "eth", 3) == 0) return TIPO_ETHERNET;
+    if (strncmp(nome, "wl", 2) == 0) return TIPO_WIFI;
+    return TIPO_NENHUM;
 }
 
-int obter_ip_ethernet(char* buf, size_t tamanho) {
+int obter_ip_rede(char* buf, size_t tamanho) {
     struct ifaddrs* ifaddr, * ifa;
-    int resultado = -1;
+    int melhor = TIPO_NENHUM; /* tipo do melhor IP encontrado até agora */
 
     if (buf == NULL || tamanho < INET_ADDRSTRLEN) return -1;
     buf[0] = '\0';
@@ -109,16 +125,21 @@ int obter_ip_ethernet(char* buf, size_t tamanho) {
     for (ifa = ifaddr; ifa != NULL; ifa = ifa->ifa_next) {
         if (ifa->ifa_addr == NULL) continue;
         if (ifa->ifa_addr->sa_family != AF_INET) continue;
-        if (!eh_ethernet(ifa->ifa_name)) continue;
+        /* só interfaces ligadas e conectadas (cabo plugado / Wi-Fi associado) */
+        if (!(ifa->ifa_flags & IFF_UP) || !(ifa->ifa_flags & IFF_RUNNING)) continue;
+
+        int tipo = tipo_interface(ifa->ifa_name);
+        if (tipo == TIPO_NENHUM) continue;
+        if (melhor != TIPO_NENHUM && tipo >= melhor) continue; /* já temos um igual ou melhor */
 
         struct sockaddr_in* pAddr = (struct sockaddr_in*)ifa->ifa_addr;
+        if (eh_link_local(&pAddr->sin_addr)) continue;
         if (inet_ntop(AF_INET, &pAddr->sin_addr, buf, (socklen_t)tamanho) != NULL) {
-            resultado = 0;
-            break;
+            melhor = tipo;
         }
     }
 
     freeifaddrs(ifaddr);
-    return resultado;
+    return melhor == TIPO_NENHUM ? -1 : 0;
 }
 #endif

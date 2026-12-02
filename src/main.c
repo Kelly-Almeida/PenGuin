@@ -65,18 +65,18 @@ int main() {
     }
 #endif
 
-    r = obter_ip_ethernet(ip, sizeof(ip));
+    r = obter_ip_rede(ip, sizeof(ip));
 #ifdef _WIN32
     WSACleanup();
 #endif
 
     if (r != 0) {
-        fprintf(stderr, "Nenhuma interface Ethernet com IPv4 encontrada\n");
+        fprintf(stderr, "Nenhuma rede (cabo ou Wi-Fi) com IPv4 encontrada\n");
         fprintf(stderr, "Usando localhost...\n");
         strcpy(ip, "127.0.0.1");
     }
 
-    printf("IP Ethernet: %s\n", ip);
+    printf("IP da rede: %s\n", ip);
 
     ALLEGRO_TIMER *timer = al_create_timer(1.0 / FPS);
     ALLEGRO_TIMER *blink = al_create_timer(0.5);

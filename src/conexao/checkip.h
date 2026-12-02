@@ -1,7 +1,8 @@
 #ifndef CHECKIP
 #define CHECKIP
 /*
- * Obtém o IP privado (IPv4) da interface Ethernet e grava em um buffer.
+ * Obtém o IP privado (IPv4) do computador e grava em um buffer.
+ * Prioridade: Ethernet (cabo) primeiro; se não houver, Wi-Fi.
  *
  * Compilar:
  *   Linux:           gcc ip_privado.c -o ip_privado
@@ -29,10 +30,11 @@
 #include <string.h>
 
  /*
-  * Grava em `buf` o IP (ex.: "10.0.0.5") da primeira interface Ethernet encontrada.
+  * Grava em `buf` o IP (ex.: "10.0.0.5") da interface Ethernet conectada ou,
+  * se não houver cabo, da interface Wi-Fi conectada.
   * `tamanho` deve ser pelo menos INET_ADDRSTRLEN (16).
   * Retorna 0 em caso de sucesso, -1 se não encontrou ou em caso de erro.
   */
-int obter_ip_ethernet(char* buf, size_t tamanho);
+int obter_ip_rede(char* buf, size_t tamanho);
 
 #endif
