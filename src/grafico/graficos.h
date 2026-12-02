@@ -42,6 +42,15 @@ typedef struct COR {
     float coordenadas[4];
 }COR;
 
+typedef struct FRAME {
+    float largura;
+    float altura;
+    int total;
+    int atual;
+    int vel_ani;
+    int contador;
+    bool redesenhar;
+}FRAME;
 
 TRACO* criarTraco(COR_RGB cor, short espessura, VEC ponto);
 

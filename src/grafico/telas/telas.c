@@ -11,7 +11,7 @@ void mensError(const char msg[]) {
 }
 
 /* ---------- Estilo compartilhado das telas de menu ---------- */
-#define VERDE_FUNDO   al_map_rgb(172, 225, 57)   /* mesmo verde do fundo e do botão da telaBase */
+#define VERDE_FUNDO   al_map_rgb(255, 255, 153)   /* mesmo verde do fundo e do botão da telaBase */
 #define VERDE_HOVER   al_map_rgb(205, 245, 110)  /* botão com o mouse em cima */
 #define PRETO_TXT     al_map_rgb(0, 0, 0)
 #define CINZA_TXT     al_map_rgb(45, 70, 20)     /* textos secundários */
@@ -64,6 +64,21 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
     int hover = -1, resultado = -1;
     bool redesenhar = true;
 
+    ALLEGRO_BITMAP *abim = al_load_bitmap("resources/abim.png");
+    FRAME abim_frame;
+    if (!abim) {
+        al_destroy_bitmap(abim);
+        return resultado;
+    }else {
+        //abim_frame = {400, 400, 10, 1, 10, 0, true};
+        abim_frame.total = 13;
+        abim_frame.largura = al_get_bitmap_width(abim)/13;
+        abim_frame.altura = al_get_bitmap_height(abim);
+        abim_frame.atual = 0;
+        abim_frame.vel_ani = 8;
+        abim_frame.contador = 0;
+    }
+
     while (true) {
         ALLEGRO_EVENT ev;
         al_wait_for_event(fila, &ev);
@@ -74,6 +89,13 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
         }
         else if (ev.type == ALLEGRO_EVENT_TIMER) {
             redesenhar = true;
+            if (al_get_timer_speed(ev.timer.source) < 0.5) {
+                abim_frame.contador++;
+                if (abim_frame.contador >= abim_frame.vel_ani) {
+                    abim_frame.contador = 0;
+                    abim_frame.atual = (abim_frame.atual + 1) % abim_frame.total;
+                }
+            }
         }
         else if (ev.type == ALLEGRO_EVENT_MOUSE_AXES || ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
             hover = -1;
@@ -109,10 +131,26 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
             al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, by + bh + 40,
                          ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
 
+            if (abim) {
+                float corte_x = abim_frame.atual * abim_frame.largura;
+                al_draw_scaled_bitmap(
+                    abim,
+                    corte_x,0,
+                    abim_frame.largura, abim_frame.altura,
+                    100, 350,
+                    400, 400,
+                    0
+                );
+            }
+
             al_flip_display();
         }
+
+
+
     }
 
+    if (abim) al_destroy_bitmap(abim);
     al_destroy_font(fTitulo);
     al_destroy_font(fBotao);
     al_destroy_font(fPeq);

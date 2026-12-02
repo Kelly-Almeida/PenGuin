@@ -297,6 +297,7 @@ int main() {
 
             limparCanvas(canvas, BRANCO, tela, filaDeTracos);
 
+
             while (tentativas != 0 && !vitoria) {
                 if (!cliente) {
                     al_lock_mutex(dados.mutex);
