@@ -26,7 +26,6 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
         al_unlock_mutex(chat->mutex);
 
         bool round = true;
-        char bufferInfoClient[256];
 
         #if defined(_WIN32) || defined(WIN32)
             WSADATA wsaData;
@@ -91,8 +90,15 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
             ALLEGRO_THREAD *chatzinho = al_create_thread(chatComun, chat);
             al_start_thread(chatzinho);
 
+            /* O TCP é um "cano" de bytes: ele NÃO separa as mensagens. Um recv pode trazer
+             * meia mensagem ("NEWP 126 35 6 2") e o resto vem no próximo ("55 128 0\n").
+             * Por isso guardamos aqui os bytes que ainda não formaram uma linha completa
+             * e só entregamos uma mensagem quando chega o '\n' que fecha ela. */
+            char pendente[1024];
+            size_t usado = 0;
+
             while (!al_get_thread_should_stop(thread) && round) {
-                ssize_t x = recv(cliente, bufferInfoClient, sizeof(bufferInfoClient) -1, 0);
+                ssize_t x = recv(cliente, pendente + usado, sizeof(pendente) - 1 - usado, 0);
                 if (x <= 0) {
                     if (x== 0) {
                         printf("Cliente desconectou\n");
@@ -101,11 +107,15 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
                     continue;
                 }
 
-                bufferInfoClient[x] = '\0';
-                char *saveptr;
-                char *linha = strtok_r(bufferInfoClient, "\r\n", &saveptr);
+                usado += (size_t)x;
+                pendente[usado] = '\0';
 
-                while (linha != NULL) {
+                char *linha = pendente;
+                char *fim;
+                while ((fim = strchr(linha, '\n')) != NULL) {   /* para cada linha COMPLETA */
+                    *fim = '\0';
+                    if (fim > linha && fim[-1] == '\r') fim[-1] = '\0';
+
                     if (strlen(linha) > 0) {
                         al_lock_mutex(fila->mutex);
                         while (fila->evento && !al_get_thread_should_stop(thread)) {
@@ -126,8 +136,17 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
                         fila->msg_in[sizeof(fila->msg_in) - 1] = '\0';
                         al_unlock_mutex(fila->mutex);
                     }
-                    linha = strtok_r(NULL, "\r\n", &saveptr);
+                    linha = fim + 1;
                 }
+
+                /* O que sobrou depois do último '\n' é o começo de uma mensagem que ainda
+                 * não terminou: move para o início do buffer e espera o próximo recv. */
+                usado = (size_t)(pendente + usado - linha);
+                memmove(pendente, linha, usado);
+
+                /* Segurança: uma "linha" do tamanho do buffer inteiro sem '\n' é lixo.
+                 * Descarta, senão o próximo recv teria 0 bytes de espaço. */
+                if (usado >= sizeof(pendente) - 1) usado = 0;
             }
             al_set_thread_should_stop(chatzinho);
             al_join_thread(chatzinho, NULL);
