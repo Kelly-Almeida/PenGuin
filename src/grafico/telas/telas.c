@@ -13,8 +13,11 @@ void mensError(const char msg[]) {
 /* ---------- Estilo compartilhado das telas de menu ---------- */
 #define VERDE_FUNDO   al_map_rgb(255, 255, 153)   /* mesmo verde do fundo e do botão da telaBase */
 #define VERDE_HOVER   al_map_rgb(205, 245, 110)  /* botão com o mouse em cima */
-#define PRETO_TXT     al_map_rgb(0, 0, 0)
-#define CINZA_TXT     al_map_rgb(45, 70, 20)     /* textos secundários */
+#define LARANJA_FUNDO   al_map_rgb(255, 255, 153)   /* mesmo verde do fundo e do botão da telaBase */
+#define LARANJA_HOVER   al_map_rgb(255, 195, 97)  /* botão com o mouse em cima *define PRETO_TXT */ 
+#define PRETO_TXT     al_map_rgb(0, 0, 0)     /* textos secundários */
+#define VERDE_TXT     al_map_rgb(45, 70, 20)     /* textos secundários */
+#define LARANJA_TXT     al_map_rgb(196, 121, 0)     /* textos secundários */
 
 /* Carrega a PressStart2P no tamanho pedido; se falhar, usa a fonte embutida do Allegro. */
 static ALLEGRO_FONT *fontePixel(int tamanho) {
@@ -23,10 +26,10 @@ static ALLEGRO_FONT *fontePixel(int tamanho) {
 }
 
 /* Botão no estilo da telaBase: borda preta de 3 px e miolo verde. */
-static void desenharBotao(float x, float y, float w, float h, bool hover) {
+static void desenharBotao(float x, float y, float w, float h, bool hover, ALLEGRO_COLOR cor_fundo, ALLEGRO_COLOR cor_hover) {
     al_draw_filled_rounded_rectangle(x, y, x + w, y + h, 15, 15, PRETO_TXT);
     al_draw_filled_rounded_rectangle(x + 3, y + 3, x + w - 3, y + h - 3, 15, 15,
-                                     hover ? VERDE_HOVER : VERDE_FUNDO);
+                                     hover ? cor_hover : cor_fundo);
 }
 
 static bool dentro(float px, float py, float x, float y, float w, float h) {
@@ -121,14 +124,16 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
             const int altP = al_get_font_line_height(fPeq);
             const float espaco = 20;   /* entre o rótulo e a linha de baixo */
             for (int i = 0; i < 2; i++) {
-                desenharBotao(bx[i], by, bw, bh, hover == i);
+                desenharBotao(bx[i], by, bw, bh, hover == i, 
+                              i == 0 ? LARANJA_FUNDO : VERDE_FUNDO, 
+                              i == 0 ? LARANJA_HOVER : VERDE_HOVER);
                 float cx = bx[i] + bw / 2;
                 float topo = by + (bh - altB - espaco - altP) / 2;
                 al_draw_text(fBotao, PRETO_TXT, cx, topo, ALLEGRO_ALIGN_CENTRE, rotulos[i]);
-                al_draw_text(fPeq, CINZA_TXT, cx, topo + altB + espaco, ALLEGRO_ALIGN_CENTRE, sub[i]);
+                al_draw_text(fPeq, i == 0 ? LARANJA_TXT : VERDE_TXT, cx, topo + altB + espaco, ALLEGRO_ALIGN_CENTRE, sub[i]);
             }
 
-            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, by + bh + 40,
+            al_draw_text(fPeq, VERDE_TXT, telinha.x / 2.0f, by + bh + 40,
                          ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
 
             if (abim) {
@@ -256,12 +261,12 @@ static int telaEntradaTexto(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BIT
             al_draw_text(fTitulo, PRETO_TXT, telinha.x / 2.0f, caixa_y - 100,
                          ALLEGRO_ALIGN_CENTRE, cfg->titulo);
             if (cfg->subtitulo)
-                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, caixa_y - 45,
+                al_draw_text(fPeq, VERDE_TXT, telinha.x / 2.0f, caixa_y - 45,
                              ALLEGRO_ALIGN_CENTRE, cfg->subtitulo);
 
             textbox_draw(&caixa, fTexto, cursor_visivel);
 
-            desenharBotao(bx, botao_y, bw, botao_h, hover);
+            desenharBotao(bx, botao_y, bw, botao_h, hover, al_map_rgb(0,0,0),al_map_rgb(5,5,5));
             al_draw_text(fTexto, PRETO_TXT, telinha.x / 2.0f,
                          botao_y + (botao_h - al_get_font_line_height(fTexto)) / 2,
                          ALLEGRO_ALIGN_CENTRE, cfg->botao);
@@ -269,7 +274,7 @@ static int telaEntradaTexto(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BIT
             if (erro)
                 al_draw_text(fPeq, al_map_rgb(190, 20, 20), telinha.x / 2.0f, botao_y + botao_h + 30,
                              ALLEGRO_ALIGN_CENTRE, erro);
-            al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, botao_y + botao_h + 70,
+            al_draw_text(fPeq, VERDE_TXT, telinha.x / 2.0f, botao_y + botao_h + 70,
                          ALLEGRO_ALIGN_CENTRE, cfg->dica);
 
             al_flip_display();
@@ -493,7 +498,7 @@ bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
             if (posicao_atual >= 0) {
                 char sub[64];
                 snprintf(sub, sizeof(sub), "Vocês ficaram em %d lugar!", posicao_atual + 1);
-                al_draw_text(fPeq, CINZA_TXT, telinha.x / 2.0f, titulo_y + al_get_font_line_height(fTitulo) + 15,
+                al_draw_text(fPeq, VERDE_TXT, telinha.x / 2.0f, titulo_y + al_get_font_line_height(fTitulo) + 15,
                              ALLEGRO_ALIGN_CENTRE, sub);
             }
 
@@ -505,7 +510,7 @@ bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
             const float off = (linha_h - al_get_font_line_height(fLinha)) / 2;   /* centraliza o texto na linha */
 
             if (quant == 0) {
-                al_draw_text(fLinha, CINZA_TXT, telinha.x / 2.0f, painel_y + pad + off,
+                al_draw_text(fLinha, VERDE_TXT, telinha.x / 2.0f, painel_y + pad + off,
                              ALLEGRO_ALIGN_CENTRE, "Nenhum recorde ainda");
             }
 
@@ -532,7 +537,7 @@ bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
                 al_draw_text(fLinha, PRETO_TXT, px + pw - 30, y + off, ALLEGRO_ALIGN_RIGHT, pts);
             }
 
-            desenharBotao(bx, by, bw, bh, hover);
+            desenharBotao(bx, by, bw, bh, hover, al_map_rgb(0,0,0), al_map_rgb(5,5,5));
             al_draw_text(fLinha, PRETO_TXT, telinha.x / 2.0f, by + (bh - al_get_font_line_height(fLinha)) / 2,
                          ALLEGRO_ALIGN_CENTRE, "Voltar ao menu");
 
