@@ -266,7 +266,7 @@ static int telaEntradaTexto(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BIT
 
             textbox_draw(&caixa, fTexto, cursor_visivel);
 
-            desenharBotao(bx, botao_y, bw, botao_h, hover, al_map_rgb(0,0,0),al_map_rgb(5,5,5));
+            desenharBotao(bx, botao_y, bw, botao_h, hover, VERDE_FUNDO, VERDE_HOVER);
             al_draw_text(fTexto, PRETO_TXT, telinha.x / 2.0f,
                          botao_y + (botao_h - al_get_font_line_height(fTexto)) / 2,
                          ALLEGRO_ALIGN_CENTRE, cfg->botao);
