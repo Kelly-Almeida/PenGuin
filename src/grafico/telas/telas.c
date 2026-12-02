@@ -11,7 +11,10 @@ void mensError(const char msg[]) {
 }
 
 /* ---------- Estilo compartilhado das telas de menu ---------- */
-#define VERDE_FUNDO   al_map_rgb(255, 255, 153)   /* mesmo verde do fundo e do botão da telaBase */
+#define VERDE_FUNDO   al_map_rgb(172, 225, 57)   /* mesmo verde do fundo e do botão da telaBase */
+#define BRANCO        al_map_rgb(255, 255, 255)
+#define BEGE          al_map_rgb(250, 168, 112)
+#define LIMA          al_map_rgb(255, 255, 179)
 #define VERDE_HOVER   al_map_rgb(205, 245, 110)  /* botão com o mouse em cima */
 #define LARANJA_FUNDO   al_map_rgb(255, 255, 153)   /* mesmo verde do fundo e do botão da telaBase */
 #define LARANJA_HOVER   al_map_rgb(255, 195, 97)  /* botão com o mouse em cima *define PRETO_TXT */ 
@@ -40,7 +43,10 @@ static bool dentro(float px, float py, float x, float y, float w, float h) {
 static void desenharFundoMenu(TELA telinha, ALLEGRO_BITMAP *logo) {
     const float lx = (telinha.x - 440) / 2.0f, ly = telinha.y * 0.08f;
     al_clear_to_color(VERDE_FUNDO);
-    al_draw_filled_rounded_rectangle(lx, ly, lx + 440, ly + 160, 15, 15, al_map_rgb(255, 255, 255));
+    al_draw_filled_rounded_rectangle(50, 50, telinha.x - 50, telinha.y - 50, 10, 10, LIMA);
+
+    al_draw_filled_rounded_rectangle(lx - 10, ly - 10, lx + 450, ly + 170, 10, 10, al_map_rgb(204, 82, 0));
+    al_draw_filled_rounded_rectangle(lx, ly, lx + 440, ly + 160, 15, 15, al_map_rgba(255, 255, 255, 255));
     al_draw_scaled_bitmap(logo, 0, 0, 600, 220, lx, ly, 440, 160, 0);
 }
 
@@ -71,7 +77,6 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
     FRAME abim_frame;
     if (!abim) {
         al_destroy_bitmap(abim);
-        return resultado;
     }else {
         //abim_frame = {400, 400, 10, 1, 10, 0, true};
         abim_frame.total = 13;
@@ -80,6 +85,19 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
         abim_frame.atual = 0;
         abim_frame.vel_ani = 8;
         abim_frame.contador = 0;
+    }
+
+    ALLEGRO_BITMAP *saguim = al_load_bitmap("resources/saguim.png");
+    FRAME saguim_frame;
+    if (!saguim) {
+        al_destroy_bitmap(saguim);
+    }else {
+        saguim_frame.total = 13;
+        saguim_frame.largura = al_get_bitmap_width(saguim)/13;
+        saguim_frame.altura = al_get_bitmap_height(saguim);
+        saguim_frame.atual = 0;
+        saguim_frame.vel_ani = 10;
+        saguim_frame.contador = 0;
     }
 
     while (true) {
@@ -97,6 +115,12 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
                 if (abim_frame.contador >= abim_frame.vel_ani) {
                     abim_frame.contador = 0;
                     abim_frame.atual = (abim_frame.atual + 1) % abim_frame.total;
+                }
+
+                saguim_frame.contador++;
+                if (saguim_frame.contador >= saguim_frame.vel_ani) {
+                    saguim_frame.contador = 0;
+                    saguim_frame.atual = (saguim_frame.atual + 1) % saguim_frame.total;
                 }
             }
         }
@@ -125,7 +149,7 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
             const float espaco = 20;   /* entre o rótulo e a linha de baixo */
             for (int i = 0; i < 2; i++) {
                 desenharBotao(bx[i], by, bw, bh, hover == i, 
-                              i == 0 ? LARANJA_FUNDO : VERDE_FUNDO, 
+                              LIMA,
                               i == 0 ? LARANJA_HOVER : VERDE_HOVER);
                 float cx = bx[i] + bw / 2;
                 float topo = by + (bh - altB - espaco - altP) / 2;
@@ -148,6 +172,17 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
                 );
             }
 
+            if (saguim) {
+                float corte_x = saguim_frame.atual * saguim_frame.largura;
+                al_draw_scaled_bitmap(
+                    saguim,
+                    corte_x,0,
+                    saguim_frame.largura, saguim_frame.altura,
+                    1300, 350,
+                    400, 400,
+                    0
+                );
+            }
             al_flip_display();
         }
 
@@ -537,7 +572,7 @@ bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
                 al_draw_text(fLinha, PRETO_TXT, px + pw - 30, y + off, ALLEGRO_ALIGN_RIGHT, pts);
             }
 
-            desenharBotao(bx, by, bw, bh, hover, al_map_rgb(0,0,0), al_map_rgb(5,5,5));
+            desenharBotao(bx, by, bw, bh, hover, VERDE_FUNDO, VERDE_HOVER);
             al_draw_text(fLinha, PRETO_TXT, telinha.x / 2.0f, by + (bh - al_get_font_line_height(fLinha)) / 2,
                          ALLEGRO_ALIGN_CENTRE, "Voltar ao menu");
 
