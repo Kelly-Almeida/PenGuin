@@ -1,9 +1,13 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.11.12324.101 stable
+VisualStudioVersion = 18.11.12324.101
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Penguim", "Penguim.vcxproj", "{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{B389004F-AA43-4844-A64E-72D802F4F025}"
+EndProject
+Project("{54435603-DBB4-11D2-8724-00A0C9A8B90C}") = "InstaladorPenguim", "..\InstaladorPenguim\InstaladorPenguim.vdproj", "{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -13,14 +17,20 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x64.ActiveCfg = Debug|x64
-		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x64.Build.0 = Debug|x64
+		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x64.ActiveCfg = Release|x64
+		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x64.Build.0 = Release|x64
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x86.ActiveCfg = Debug|Win32
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Debug|x86.Build.0 = Debug|Win32
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Release|x64.ActiveCfg = Release|x64
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Release|x64.Build.0 = Release|x64
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Release|x86.ActiveCfg = Release|Win32
 		{DA0E560E-EF05-C82C-54CA-A73B0DF7A976}.Release|x86.Build.0 = Release|Win32
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Debug|x64.ActiveCfg = Release
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Debug|x64.Build.0 = Release
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Debug|x86.ActiveCfg = Debug
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Release|x64.ActiveCfg = Release
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Release|x64.Build.0 = Release
+		{FF5807B4-73BB-9821-8951-3EAE6BF9FD08}.Release|x86.ActiveCfg = Release
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

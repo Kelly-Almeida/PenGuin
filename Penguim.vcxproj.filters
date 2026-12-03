@@ -33,6 +33,18 @@
     <ClCompile Include="src\conexao\adivinhador\processServer.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\grafico\telas\telas.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\conexao\checkip.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\infraestrutura\som.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\infraestrutura\text.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\infraestrutura\infra.h">
@@ -53,6 +65,24 @@
     <ClInclude Include="src\conexao\adivinhador\processServer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\grafico\telas\telas.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\conexao\checkip.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\conexao\chat\chat.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\infraestrutura\som.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\infraestrutura\text.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="resources\ico\resource.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="resources\Roboto-Regular.ttf">
@@ -61,5 +91,16 @@
     <None Include="resources\palavra em ingles_dicas preenchidas.csv">
       <Filter>Resource Files</Filter>
     </None>
+    <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources\ico\recursos.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="resources\ico\icon1.ico">
+      <Filter>Resource Files</Filter>
+    </Image>
   </ItemGroup>
 </Project>

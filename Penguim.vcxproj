@@ -74,12 +74,15 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
+    <Allegro_AddonAcodec>true</Allegro_AddonAcodec>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>true</LinkIncremental>
+    <Allegro_AddonAcodec>true</Allegro_AddonAcodec>
+    <Allegro_LibraryType>DynamicRelease</Allegro_LibraryType>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <Manifest>
@@ -146,6 +149,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\conexao\checkip.c" />
+    <ClCompile Include="src\grafico\telas\telas.c" />
+    <ClCompile Include="src\infraestrutura\som.c" />
+    <ClCompile Include="src\infraestrutura\text.c" />
     <ClCompile Include="src\main.c" />
     <ClCompile Include="src\infraestrutura\infra.c" />
     <ClCompile Include="src\grafico\graficos.c" />
@@ -154,17 +161,29 @@
     <ClCompile Include="src\conexao\adivinhador\processServer.c" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="resources\ico\resource.h" />
+    <ClInclude Include="src\conexao\chat\chat.h" />
+    <ClInclude Include="src\conexao\checkip.h" />
+    <ClInclude Include="src\grafico\telas\telas.h" />
     <ClInclude Include="src\infraestrutura\infra.h" />
     <ClInclude Include="src\grafico\graficos.h" />
     <ClInclude Include="src\grafico\cores\cores.h" />
     <ClInclude Include="src\dados\csv.h" />
     <ClInclude Include="src\conexao\desenhista\processClient.h" />
     <ClInclude Include="src\conexao\adivinhador\processServer.h" />
+    <ClInclude Include="src\infraestrutura\som.h" />
+    <ClInclude Include="src\infraestrutura\text.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="resources\Roboto-Regular.ttf" />
     <None Include="resources\palavra em ingles_dicas preenchidas.csv" />
     <None Include="packages.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="resources\ico\recursos.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="resources\ico\icon1.ico" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

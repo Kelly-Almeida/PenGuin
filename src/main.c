@@ -43,6 +43,7 @@ int main() {
         return -1;
     }
 
+
     ALLEGRO_MONITOR_INFO info;
     TELA telinha;
     al_get_monitor_info(0, &info);
@@ -52,6 +53,14 @@ int main() {
     ALLEGRO_DISPLAY *tela = al_create_display(telinha.x, telinha.y);
     if (!tela) return -1;
     al_set_window_title(tela, "PenGuin ❤️");
+
+    ALLEGRO_BITMAP* icone = al_load_bitmap("./resources/icon1.ico"); // ou .ico
+    if (icone != NULL) {
+        al_set_display_icon(tela, icone);
+    }
+    else {
+        printf("Não encontrado o ícone\n");
+    }
 
     /****************** Check IP *******************/
     char ip[INET_ADDRSTRLEN];
