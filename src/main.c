@@ -7,13 +7,12 @@
 #include <allegro5/allegro_image.h>
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_ttf.h> 
-#include <allegro5/allegro_audio.h>
-#include <allegro5/allegro_acodec.h>
 
 #include "conexao/checkip.h"
 #include "conexao/adivinhador/processServer.h"
 #include "infraestrutura/infra.h"
 #include "infraestrutura/text.h"
+#include "infraestrutura/som.h"
 #include "dados/csv.h"
 #include "conexao/desenhista/processClient.h"
 #include "grafico/cores/cores.h"
@@ -88,10 +87,7 @@ int main() {
         al_destroy_display(tela);
         return -1;
     }
-    if (!al_install_audio()|| !al_init_acodec_addon()){
-      fprintf(stderr, "Não foi possível inicializar o addon de áudio!");
-    return -1;
-    }      
+    som_init();   /* se falhar, o jogo continua sem som (o aviso sai no terminal) */
     if (!al_install_mouse() || !al_install_keyboard()) {
         al_destroy_timer(timer);
         al_destroy_timer(blink);
@@ -215,6 +211,7 @@ int main() {
         char ip_servidor[INET_ADDRSTRLEN] = "127.0.0.1";   /* IP digitado pelo cliente */
         char nome_dupla[32] = "";                          /* nome digitado pelo servidor (placar) */
         int escolha;
+        musica_tocar(MUSICA_MENU, true);   /* continua tocando entre as telas do menu */
         while (true) {
             escolha = menuEscolha(telinha, fila_eventos, logo, ip);
             if (escolha == -1) break;   /* janela fechada */
@@ -258,6 +255,8 @@ int main() {
         int quantRounds = 0;
 
         while (round) {
+            musica_tocar(MUSICA_JOGO, true);
+
             int DIFICULDADE;
             if (quantRounds < 2) DIFICULDADE = 0;
             else if (quantRounds < 5) DIFICULDADE = 1;
@@ -650,6 +649,7 @@ int main() {
             if (sair || !game) break;
 
             printf("Pontuacao final da rodada: %d\n", pontuacao);
+            musica_tocar(vitoria ? MUSICA_VITORIA : MUSICA_DERROTA, false);   /* toca uma vez */
             round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
             if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
                 sair = true;
@@ -708,6 +708,7 @@ int main() {
     al_destroy_event_queue(fila_eventos);
     al_destroy_timer(timer);
     al_destroy_timer(blink);
+    som_destroy();
     al_destroy_display(tela);
     return 0;
 }

@@ -16,6 +16,8 @@ add_executable(Test
         src/infraestrutura/infra.c
         src/infraestrutura/infra.h
         src/infraestrutura/text.c
+        src/infraestrutura/som.c
+        src/infraestrutura/som.h
 
         src/grafico/graficos.c
         src/grafico/graficos.h
@@ -48,7 +50,7 @@ add_custom_command(TARGET Test POST_BUILD
 if(WIN32)
   # Caminho do pacote NuGet. Vazio = tenta o vcpkg.
   set(ALLEGRO_NUGET_DIR "" CACHE PATH "Pasta do pacote NuGet do Allegro (ex: .../packages/Allegro.5.2.11.3)")
-  set(ALLEGRO_MODULOS allegro allegro_main allegro_primitives allegro_image allegro_font allegro_ttf allegro_audio)
+  set(ALLEGRO_MODULOS allegro allegro_main allegro_primitives allegro_image allegro_font allegro_ttf allegro_audio allegro_acodec)
 
   if(ALLEGRO_NUGET_DIR)
     set(_nativo "${ALLEGRO_NUGET_DIR}/build/native")
