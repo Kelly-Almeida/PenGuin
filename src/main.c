@@ -18,9 +18,10 @@
 #include "grafico/cores/cores.h"
 #include "conexao/chat/chat.h"
 #include "grafico/telas/telas.h"
+#include <allegro5/allegro_native_dialog.h>
 
 #define FPS 60
-#define TOTAL_RODADAS 6   /* 2 fáceis + 3 médias + 1 difícil; depois disso a partida acaba */
+#define TOTAL_RODADAS 3   /* 1 fácil + 1 média + 1 difícil; depois disso a partida acaba */
 
 /* Nome usado pelo cliente no placar se o servidor não mandar o nome da dupla (INIT) */
 #define NOME_DUPLA_CLIENTE "Loren ipsum"
@@ -46,6 +47,10 @@ int main() {
     if (!al_init_font_addon() || !al_init_ttf_addon()) {
         mensError("Erro ao inicializar as bibliotecas de fontes!\n");
         return -1;
+    }
+    /* Janela "Salvar como" do sistema (botão do disquete). Sem ela o jogo roda, só não salva. */
+    if (!al_init_native_dialog_addon()) {
+        fprintf(stderr, "Aviso: janelas nativas indisponíveis, não será possível salvar os desenhos.\n");
     }
 
 
@@ -277,9 +282,9 @@ int main() {
             musica_tocar(MUSICA_JOGO, true);
 
             int DIFICULDADE;
-            if (quantRounds < 2) DIFICULDADE = 0;
-            else if (quantRounds < 5) DIFICULDADE = 1;
-            else DIFICULDADE = 2;
+            if (quantRounds < 1) DIFICULDADE = 0;        /* 1ª rodada: fácil   */
+            else if (quantRounds < 2) DIFICULDADE = 1;   /* 2ª rodada: média   */
+            else DIFICULDADE = 2;                        /* 3ª rodada: difícil */
 
             int indice = rand() % dificuldades[DIFICULDADE]->tamanho;
 
@@ -520,15 +525,18 @@ int main() {
                     ponto_canvas.y = (ponto.y - y_offset) * scaling;
 
                     if (desenhar && traco_novo) {
-                        al_set_target_bitmap(canvas);
-                        addPontos(traco_novo, ponto_canvas);
-                        desenharCirc(ponto_inicial, ponto_canvas, COR, espessura);
-                        al_set_target_backbuffer(tela);
-
                         int dx = abs(ponto_canvas.x - ponto_inicial.x);
                         int dy = abs(ponto_canvas.y - ponto_inicial.y);
 
+                        /* Só desenha o ponto que também é enviado: assim o traço do cliente é
+                         * idêntico ao do servidor (antes o cliente desenhava cada movimento do
+                         * mouse e o servidor só os pontos enviados, e o traço ficava mais fino lá). */
                         if (dx >= 2 || dy >= 2) {
+                            al_set_target_bitmap(canvas);
+                            addPontos(traco_novo, ponto_canvas);
+                            desenharCirc(ponto_inicial, ponto_canvas, COR, espessura);
+                            al_set_target_backbuffer(tela);
+
                             char msg_env[256];
                             snprintf(msg_env, sizeof(msg_env), "NEWP %d %d %d %d %d %d",
                                      ponto_canvas.x, ponto_canvas.y, espessura, COR.r, COR.g, COR.b);
@@ -674,7 +682,18 @@ int main() {
             printf("Pontuacao final da rodada: %d\n", pontuacao);
             musica_tocar(vitoria ? MUSICA_VITORIA : MUSICA_DERROTA, false);   /* toca uma vez */
             bool ultima = (quantRounds + 1 >= TOTAL_RODADAS);   /* esta foi a última rodada? */
-            round = telaBase(telinha, ultima ? "recordes" : "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+            /* nome sugerido para salvar o desenho: PenGuin_<dupla>_rodada<N>.png */
+            char nome_desenho[320];
+            al_lock_mutex(dadosC.mutex);
+            snprintf(nome_desenho, sizeof(nome_desenho), "PenGuin_%s_rodada%d.png",
+                     !cliente ? nome_dupla : (dadosC.nomeDupla[0] ? dadosC.nomeDupla : NOME_DUPLA_CLIENTE),
+                     quantRounds + 1);
+            al_unlock_mutex(dadosC.mutex);
+            for (char *c = nome_desenho; *c; c++)   /* tira caracteres que não podem ir em nome de arquivo */
+                if (strchr(" /\\:*?\"<>|", *c)) *c = '_';
+
+            round = telaBase(telinha, ultima ? "recordes" : "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao,
+                             canvas, 1.0f / scaling, nome_desenho);
             if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
                 sair = true;
                 game = false;

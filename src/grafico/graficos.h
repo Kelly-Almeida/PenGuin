@@ -58,6 +58,12 @@ void addPontos(TRACO* traco, VEC coordenada);
 void desenharCirc(VEC ponto_inicial, VEC ponto, COR_RGB cor, float espessura);
 void telaPrincipal(TELA telinha, ALLEGRO_FONT *font, deck *frases, int frase, bool cliente, int nivel);
 void limparCanvas(ALLEGRO_BITMAP* canvas, COR_RGB cor,  ALLEGRO_DISPLAY* tela,struct FILA *filaDeTracos);
+
+/* Abre a janela "Salvar como" do sistema e grava o canvas em PNG, ampliado `escala` vezes
+ * (o canvas é desenhado em 1/4 do tamanho e esticado na tela). nome_sugerido: nome do
+ * arquivo que já aparece na janela (a pasta inicial é a de Documentos do usuário).
+ * Retorna true se salvou; false se o usuário cancelou ou deu erro. */
+bool salvarCanvas(ALLEGRO_BITMAP *canvas, float escala, const char *nome_sugerido);
 void chatzinho(CHATM *msg,TELA telinha, int y, ALLEGRO_FONT *font);
 
 

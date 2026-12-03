@@ -8,6 +8,8 @@
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_primitives.h>
 #include <allegro5/allegro_font.h>
+#include <allegro5/allegro_native_dialog.h>   // janela "Salvar como" (salvarCanvas)
+#include <string.h>
 
 
 TRACO* criarTraco(COR_RGB cor, short espessura, VEC ponto ) {
@@ -210,4 +212,55 @@ void chatzinho(CHATM *chat, TELA telinha, int y, ALLEGRO_FONT *font) {
         // Avança o Y baseado em quantas linhas essa mensagem ocupou + margem
         posY += (linhas * alturaLinha) + 15;
     }
+}
+
+bool salvarCanvas(ALLEGRO_BITMAP *canvas, float escala, const char *nome_sugerido) {
+  if (!canvas || !al_is_native_dialog_addon_initialized()) return false;
+
+  // Caminho inicial = Documentos/<nome_sugerido>. Não usa a pasta do jogo: instalado,
+  // ele fica em "Arquivos de Programas", onde um usuário comum não pode gravar.
+  char inicial[1024];
+  snprintf(inicial, sizeof(inicial), "%s", nome_sugerido);
+  ALLEGRO_PATH *docs = al_get_standard_path(ALLEGRO_USER_DOCUMENTS_PATH);
+  if (docs) {
+    al_set_path_filename(docs, nome_sugerido);
+    snprintf(inicial, sizeof(inicial), "%s", al_path_cstr(docs, ALLEGRO_NATIVE_PATH_SEP));
+    al_destroy_path(docs);
+  }
+
+  ALLEGRO_FILECHOOSER *dlg = al_create_native_file_dialog(inicial, "Salvar desenho", "*.png",
+                                                          ALLEGRO_FILECHOOSER_SAVE);
+  if (!dlg) return false;
+
+  // Bloqueia até o usuário escolher ou cancelar. count == 0 -> cancelou.
+  bool ok = false;
+  if (al_show_native_file_dialog(al_get_current_display(), dlg) &&
+      al_get_native_file_dialog_count(dlg) > 0) {
+    char caminho[1024];
+    snprintf(caminho, sizeof(caminho), "%s", al_get_native_file_dialog_path(dlg, 0));
+
+    // Sem extensão o al_save_bitmap não sabe o formato e falha: acrescenta ".png".
+    const char *ponto = strrchr(caminho, '.');
+    if (!ponto || strchr(ponto, '/') || strchr(ponto, '\\'))
+      strncat(caminho, ".png", sizeof(caminho) - strlen(caminho) - 1);
+
+    // Amplia o canvas para o tamanho em que aparece na tela antes de salvar.
+    int w = (int)(al_get_bitmap_width(canvas) * escala);
+    int h = (int)(al_get_bitmap_height(canvas) * escala);
+    ALLEGRO_BITMAP *grande = al_create_bitmap(w, h);
+    if (grande) {
+      ALLEGRO_STATE estado;
+      al_store_state(&estado, ALLEGRO_STATE_TARGET_BITMAP);   // guarda o alvo atual (a tela)
+      al_set_target_bitmap(grande);
+      al_draw_scaled_bitmap(canvas, 0, 0, al_get_bitmap_width(canvas), al_get_bitmap_height(canvas),
+                            0, 0, w, h, 0);
+      al_restore_state(&estado);
+
+      ok = al_save_bitmap(caminho, grande);
+      al_destroy_bitmap(grande);
+    }
+    printf(ok ? "Desenho salvo em %s\n" : "Erro ao salvar o desenho em %s\n", caminho);
+  }
+  al_destroy_native_file_dialog(dlg);
+  return ok;
 }

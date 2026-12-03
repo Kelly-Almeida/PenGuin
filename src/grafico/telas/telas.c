@@ -397,8 +397,13 @@ int telaNomeDupla(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
     return telaEntradaTexto(telinha, fila, logo, blink, &cfg, nome_out, tam);
 }
 
-bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *fila_eventos, bool vitoria, bool inicio, int pontuacao) {
-
+/* Desenha a telaBase inteira sobre `fundo` (cópia da tela do jogo tirada ao abrir).
+ * Separado para poder redesenhar depois da janela "Salvar como" e no hover do disquete. */
+static void desenharTelaBase(TELA telinha, ALLEGRO_BITMAP *fundo, char *btn, ALLEGRO_FONT *font,
+                             ALLEGRO_FONT *fontP, ALLEGRO_FONT *fontPm, ALLEGRO_FONT *fontAviso,
+                             bool vitoria, bool inicio, int pontuacao,
+                             ALLEGRO_BITMAP *disquete, bool hover_disq, int estado_salvo) {
+    if (fundo) al_draw_bitmap(fundo, 0, 0, 0);
     al_draw_filled_rectangle(0, 0, telinha.x, telinha.y, al_map_rgba(0, 0, 0, 50));
     al_draw_filled_rounded_rectangle((telinha.x/2) - 500, (telinha.y/2) - 350, (telinha.x/2) + 500, (telinha.y/2) + 350, 15, 15, al_map_rgb(255, 255, 255));
 
@@ -412,18 +417,46 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
         al_draw_text(font, al_map_rgb(0, 0, 0), telinha.x/2 -130, (telinha.y/2) + 180, 0, btn);
     }
 
-    ALLEGRO_FONT *fontP = al_load_font("./resources/PressStart2P.ttf", 80, 0);
-    ALLEGRO_FONT *fontPm = al_load_font("./resources/PressStart2P.ttf", 45, 0);
-    if (!fontP || !fontPm) {
-        if (!fontP)al_destroy_font(fontP);
-        if (!fontPm) al_destroy_font(fontPm);
-        return true;
-    }
-
-
     if (vitoria && !inicio)  telaVitoria(telinha, pontuacao, fontP, fontPm);
     else if (!inicio) telaDerrota(telinha, pontuacao, fontP, fontPm);
 
+    /* botão do disquete, à direita do botão principal */
+    if (disquete) {
+        const float dx = telinha.x/2 + 230, dy = telinha.y/2 + 146, lado = 108;
+        desenharBotao(dx, dy, lado, lado, hover_disq, VERDE_FUNDO, VERDE_HOVER);
+        const float m = 14;   /* margem do ícone dentro do botão */
+        al_draw_scaled_bitmap(disquete, 0, 0, al_get_bitmap_width(disquete), al_get_bitmap_height(disquete),
+                              dx + m, dy + m, lado - 2*m, lado - 2*m, 0);
+        const char *aviso = estado_salvo == 1 ? "Salvo!" : estado_salvo == -1 ? "Não salvou" : "Salvar desenho";
+        al_draw_text(fontAviso, PRETO_TXT, dx + lado/2, dy + lado + 12, ALLEGRO_ALIGN_CENTRE, aviso);
+    }
+}
+
+bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *fila_eventos, bool vitoria, bool inicio, int pontuacao,
+              ALLEGRO_BITMAP *canvas, float escala, const char *nome_sugerido) {
+
+    ALLEGRO_FONT *fontP = al_load_font("./resources/PressStart2P.ttf", 80, 0);
+    ALLEGRO_FONT *fontPm = al_load_font("./resources/PressStart2P.ttf", 45, 0);
+    if (!fontP || !fontPm) {
+        if (fontP) al_destroy_font(fontP);
+        if (fontPm) al_destroy_font(fontPm);
+        return true;
+    }
+    ALLEGRO_FONT *fontAviso = fontePixel(12);
+
+    /* O disquete só aparece se há um desenho para salvar e a imagem do ícone carregou. */
+    ALLEGRO_BITMAP *disquete = canvas ? al_load_bitmap("./resources/floppy_disk.png") : NULL;
+
+    /* Cópia da tela do jogo: depois de al_flip_display o conteúdo do backbuffer não é
+     * garantido, então para redesenhar (hover, volta do "Salvar como") parte desta cópia. */
+    ALLEGRO_BITMAP *fundo = al_clone_bitmap(al_get_backbuffer(al_get_current_display()));
+
+    bool hover_disq = false;
+    int estado_salvo = 0;   /* 0 = ainda não tentou, 1 = salvou, -1 = cancelou/erro */
+    const float dx = telinha.x/2 + 230, dy = telinha.y/2 + 146, lado = 108;
+
+    desenharTelaBase(telinha, fundo, btn, font, fontP, fontPm, fontAviso, vitoria, inicio, pontuacao,
+                     disquete, hover_disq, estado_salvo);
     al_flip_display();
 
     bool sair = false;
@@ -433,24 +466,47 @@ bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *f
 
     while (!sair) {
         al_wait_for_event(fila_eventos, &evento);
+        bool redesenhar = false;
 
-        if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+        if (evento.type == ALLEGRO_EVENT_MOUSE_AXES && disquete) {
+            bool h = dentro(evento.mouse.x, evento.mouse.y, dx, dy, lado, lado);
+            if (h != hover_disq) { hover_disq = h; redesenhar = true; }
+        }
+        else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
             if (evento.mouse.button == 1) {
                 ponto.x = evento.mouse.x;
                 ponto.y = evento.mouse.y;
 
-                if (ponto.x >= telinha.x/2 - 154 && ponto.y >= (telinha.y/2) + 146 &&
+                if (disquete && dentro(ponto.x, ponto.y, dx, dy, lado, lado)) {
+                    /* abre o "Salvar como" (bloqueia até fechar) */
+                    estado_salvo = salvarCanvas(canvas, escala, nome_sugerido) ? 1 : -1;
+                    hover_disq = false;
+                    redesenhar = true;   /* a janela do sistema pode ter apagado a tela */
+                }
+                else if (ponto.x >= telinha.x/2 - 154 && ponto.y >= (telinha.y/2) + 146 &&
                     ponto.x <= (telinha.x/2) + 154 && ponto.y <= (telinha.y/2) + 254) {
                     sair = true;
                     }
             }
         }
+        else if (evento.type == ALLEGRO_EVENT_DISPLAY_EXPOSE) {
+            redesenhar = true;
+        }
         else if (evento.type == ALLEGRO_EVENT_DISPLAY_CLOSE) {
             sair = true;
             resp = false;
         }
+
+        if (redesenhar && !sair) {
+            desenharTelaBase(telinha, fundo, btn, font, fontP, fontPm, fontAviso, vitoria, inicio, pontuacao,
+                             disquete, hover_disq, estado_salvo);
+            al_flip_display();
+        }
     }
 
+    if (fundo) al_destroy_bitmap(fundo);
+    if (disquete) al_destroy_bitmap(disquete);
+    al_destroy_font(fontAviso);
     al_destroy_font(fontP);
     al_destroy_font(fontPm);
 

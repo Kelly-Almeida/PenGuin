@@ -19,7 +19,11 @@ int telaNomeDupla(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,
 /* Placar depois do fim do jogo. Retorna false se a janela foi fechada. */
 bool telaRecordes(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, int posicao_atual);
 
-bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *evento, bool vitoria, bool inicio, int pontuacao);
+/* Tela de vitória/derrota no fim de cada rodada. Com canvas != NULL mostra também o botão
+ * do disquete, que salva o desenho (ampliado `escala` vezes) com o nome sugerido.
+ * Retorna false se a janela foi fechada. */
+bool telaBase(TELA telinha,char *btn ,ALLEGRO_FONT *font, ALLEGRO_EVENT_QUEUE *evento, bool vitoria, bool inicio, int pontuacao,
+              ALLEGRO_BITMAP *canvas, float escala, const char *nome_sugerido);
 void telaVitoria(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP);
 void telaDerrota(TELA telinha, int pontuacao, ALLEGRO_FONT *font, ALLEGRO_FONT *fontP);
 #endif //TESTC_TELAS_H
