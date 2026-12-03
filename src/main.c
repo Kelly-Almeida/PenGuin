@@ -6,7 +6,9 @@
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_image.h>
 #include <allegro5/allegro_primitives.h>
-#include <allegro5/allegro_ttf.h>
+#include <allegro5/allegro_ttf.h> 
+#include <allegro5/allegro_audio.h>
+#include <allegro5/allegro_acodec.h>
 
 #include "conexao/checkip.h"
 #include "conexao/adivinhador/processServer.h"
@@ -86,7 +88,10 @@ int main() {
         al_destroy_display(tela);
         return -1;
     }
-
+    if (!al_install_audio()|| !al_init_acodec_addon()){
+      fprintf(stderr, "Não foi possível inicializar o addon de áudio!");
+    return -1;
+    }      
     if (!al_install_mouse() || !al_install_keyboard()) {
         al_destroy_timer(timer);
         al_destroy_timer(blink);

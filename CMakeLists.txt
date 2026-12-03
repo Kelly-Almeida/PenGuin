@@ -48,7 +48,7 @@ add_custom_command(TARGET Test POST_BUILD
 if(WIN32)
   # Caminho do pacote NuGet. Vazio = tenta o vcpkg.
   set(ALLEGRO_NUGET_DIR "" CACHE PATH "Pasta do pacote NuGet do Allegro (ex: .../packages/Allegro.5.2.11.3)")
-  set(ALLEGRO_MODULOS allegro allegro_main allegro_primitives allegro_image allegro_font allegro_ttf)
+  set(ALLEGRO_MODULOS allegro allegro_main allegro_primitives allegro_image allegro_font allegro_ttf allegro_audio)
 
   if(ALLEGRO_NUGET_DIR)
     set(_nativo "${ALLEGRO_NUGET_DIR}/build/native")
@@ -84,6 +84,8 @@ if(WIN32)
           Allegro::allegro_image
           Allegro::allegro_font
           Allegro::allegro_ttf
+          Allegro::allegro_audio
+          Allegro::allegro_acodec
           ws2_32   # Winsock (processServer.c / processClient.c)
   )
 
@@ -101,6 +103,8 @@ else()
           allegro_image-5
           allegro_font-5
           allegro_ttf-5
+          allegro_audio-5
+          allegro_acodec-5
   )
   target_link_libraries(Test PRIVATE PkgConfig::ALLEGRO)
 endif()
