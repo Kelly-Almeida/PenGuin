@@ -64,7 +64,7 @@ int main() {
     if (!tela) return -1;
     al_set_window_title(tela, "PenGuin ❤️");
 
-    ALLEGRO_BITMAP* icone = al_load_bitmap("./resources/icon1.png"); // ou .ico
+    ALLEGRO_BITMAP* icone = al_load_bitmap("./resources/ico/icon1.png"); // ou .ico
     if (icone != NULL) {
         al_set_display_icon(tela, icone);
     }
