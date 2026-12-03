@@ -14,6 +14,7 @@
     #include <unistd.h>
     #include <sys/socket.h>
     #include <netinet/in.h>
+    #include <sys/select.h>
 #endif
 
 void *sock(ALLEGRO_THREAD *thread, void *arg) {
@@ -80,6 +81,17 @@ void *sock(ALLEGRO_THREAD *thread, void *arg) {
 
         printf("Servidor inicializado\n");
         while (!al_get_thread_should_stop(thread) && round) {
+            /* Espera um cliente por no máximo 1 s. No Windows o SO_RCVTIMEO não vale para o
+             * accept(), então sem isso ele bloquearia para sempre e o al_join_thread do main
+             * travaria o jogo quando o cliente desconecta antes do fim da rodada. */
+            fd_set prontos;
+            FD_ZERO(&prontos);
+            FD_SET(server, &prontos);
+            struct timeval espera = { 1, 0 };
+            if (select(server + 1, &prontos, NULL, NULL, &espera) <= 0) {
+                continue;   /* ninguém conectou: volta e confere se deve parar */
+            }
+
             cliente = accept(server, (struct sockaddr *) &socket_cliente, &tam_sock_Cliente);
 
             if (cliente < 0) {

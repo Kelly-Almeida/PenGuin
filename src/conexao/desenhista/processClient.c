@@ -86,7 +86,7 @@ void *client(ALLEGRO_THREAD *thread, void *arg) {
 
         printf("Cliente conectado ao servidor!\n");
 
-        char bf[] = "INIT";
+        char bf[] = "INIT\n";   /* com \n: o servidor só entrega linhas completas */
 
         int env = send(sock, bf, (int)strlen(bf), SEND_FLAGS);
         if (env <= 0) {

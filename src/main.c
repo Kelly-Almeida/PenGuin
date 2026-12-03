@@ -411,7 +411,11 @@ int main() {
                             chat.msg[2][255] = '\0';
                         }
 
-                        if (!dados.msg_c->venceu) {
+                        /* Errou: desconta a tentativa, mas nunca chega a 0 aqui. Quem encerra a
+                         * rodada do cliente é o "FIM" do servidor (finalizar, logo abaixo).
+                         * Se o cliente saísse sozinho no 3º erro, a thread client() seria parada
+                         * antes de enviar o "TENT 0" e o servidor ficaria esperando para sempre. */
+                        if (!dados.msg_c->venceu && tentativas > 1) {
                             tentativas--;
                         }
                         dados.msg_c->evento = false;
