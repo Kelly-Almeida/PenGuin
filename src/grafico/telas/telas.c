@@ -75,8 +75,7 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
 
     ALLEGRO_BITMAP *abim = al_load_bitmap("resources/abim.png");
     FRAME abim_frame;
-    if (!abim) {
-        al_destroy_bitmap(abim);
+    if (!abim) {al_destroy_bitmap(abim);
     }else {
         //abim_frame = {400, 400, 10, 1, 10, 0, true};
         abim_frame.total = 13;
@@ -191,6 +190,7 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
     }
 
     if (abim) al_destroy_bitmap(abim);
+    if (saguim) al_destroy_bitmap(saguim);
     al_destroy_font(fTitulo);
     al_destroy_font(fBotao);
     al_destroy_font(fPeq);
