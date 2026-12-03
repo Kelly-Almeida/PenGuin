@@ -21,7 +21,13 @@ deck* novo_deck(FILE *fptr, char dificuldade);
 void destroy_deck(deck* d);
 
 /****************** Placar de recordes *******************/
-#define ARQUIVO_RECORDES "recordes.csv"   /* relativo à pasta de onde o jogo é executado */
+/* Caminho do arquivo de recordes:
+ *  - Windows: pasta de dados do usuário (%APPDATA%\Saguins\PenGuin\recordes.csv), porque o jogo
+ *    instalado fica em "Arquivos de Programas", onde um usuário comum não pode gravar;
+ *  - Linux: pasta de onde o jogo é executado (o jogar.sh usa run/servidor e run/cliente).
+ * Só pode ser chamada depois do al_init(). */
+const char *caminho_recordes(void);
+#define ARQUIVO_RECORDES caminho_recordes()
 
 typedef struct {
     char nome[256];

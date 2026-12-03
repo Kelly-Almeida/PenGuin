@@ -26,6 +26,10 @@
 
 int main() {
     /****************** Inicialização *******************/
+    /* Nomes usados pelo Allegro na pasta de dados do usuário (onde ficam os recordes no Windows):
+     * %APPDATA%\Saguins\PenGuin\. "Saguins" é o mesmo Manufacturer do instalador. */
+    al_set_org_name("Saguins");
+    al_set_app_name("PenGuin");
     if (!al_init()) {
         mensError("Falha ao inicializar o Allegro!\n");
         return -1;

@@ -3,6 +3,7 @@
 #include "stdlib.h"
 #include <string.h>
 #include <stdbool.h>
+#include <allegro5/allegro.h>   // al_get_standard_path, al_make_directory (pasta dos recordes)
 
 deck* novo_deck(FILE *fptr, char dificuldade){
   deck *d = malloc(sizeof(deck));
@@ -75,6 +76,27 @@ void destroy_deck(deck* d){
 }
 
 /****************** Placar de recordes *******************/
+
+const char *caminho_recordes(void) {
+  static char caminho[1024] = "";
+  if (caminho[0]) return caminho;            // já calculado antes
+
+  snprintf(caminho, sizeof(caminho), "recordes.csv");   // padrão: pasta atual
+#ifdef _WIN32
+  // Pasta de dados do usuário. O nome vem de al_set_org_name/al_set_app_name (no main).
+  ALLEGRO_PATH *pasta = al_get_standard_path(ALLEGRO_USER_DATA_PATH);
+  if (pasta) {
+    // a pasta não existe na primeira execução: cria (e as pastas acima dela)
+    if (al_make_directory(al_path_cstr(pasta, ALLEGRO_NATIVE_PATH_SEP))) {
+      al_set_path_filename(pasta, "recordes.csv");
+      snprintf(caminho, sizeof(caminho), "%s", al_path_cstr(pasta, ALLEGRO_NATIVE_PATH_SEP));
+    }
+    al_destroy_path(pasta);
+  }
+#endif
+  printf("Arquivo de recordes: %s\n", caminho);
+  return caminho;
+}
 
 // Junta a[0..na) e b[0..nb), ambos em ordem decrescente de pontuação, em r[0..na+nb).
 // Pré-condições: r com pelo menos na + nb posições; a e b ordenados.
