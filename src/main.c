@@ -20,6 +20,7 @@
 #include "grafico/telas/telas.h"
 
 #define FPS 60
+#define TOTAL_RODADAS 6   /* 2 fáceis + 3 médias + 1 difícil; depois disso a partida acaba */
 
 /* Nome usado pelo cliente no placar se o servidor não mandar o nome da dupla (INIT) */
 #define NOME_DUPLA_CLIENTE "Loren ipsum"
@@ -672,7 +673,8 @@ int main() {
 
             printf("Pontuacao final da rodada: %d\n", pontuacao);
             musica_tocar(vitoria ? MUSICA_VITORIA : MUSICA_DERROTA, false);   /* toca uma vez */
-            round = telaBase(telinha, "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
+            bool ultima = (quantRounds + 1 >= TOTAL_RODADAS);   /* esta foi a última rodada? */
+            round = telaBase(telinha, ultima ? "recordes" : "continuar", fontPixel, fila_eventos, vitoria, false, pontuacao);
             if (!round) {   /* telaBase só retorna false se a janela foi fechada (vitória ou derrota) */
                 sair = true;
                 game = false;
@@ -680,6 +682,7 @@ int main() {
 
             if (!vitoria) round = false;
             quantRounds++;
+            if (quantRounds >= TOTAL_RODADAS) round = false;   /* venceu todas: fim da partida */
         }
 
         /****************** Salva a pontuação no placar *******************/
