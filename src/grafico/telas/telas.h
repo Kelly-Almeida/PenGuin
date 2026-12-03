@@ -7,6 +7,7 @@
 
 void mensError(const char msg[]);
 
+/* Retorna 0 = servidor, 1 = cliente, 2 = ver recordes, -1 = janela fechada. */
 int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, const char *ip_host);
 
 int telaDigitarIP(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo,

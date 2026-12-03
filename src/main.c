@@ -229,6 +229,11 @@ int main() {
             escolha = menuEscolha(telinha, fila_eventos, logo, ip);
             if (escolha == -1) break;   /* janela fechada */
 
+            if (escolha == 2) {         /* botão "Recordes": mostra o placar e volta ao menu */
+                if (!telaRecordes(telinha, fila_eventos, logo, -1)) { escolha = -1; break; }
+                continue;
+            }
+
             //int r;
             if (escolha == 1)
                 r = telaDigitarIP(telinha, fila_eventos, logo, blink, ip_servidor, sizeof(ip_servidor));

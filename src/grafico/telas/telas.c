@@ -51,7 +51,7 @@ static void desenharFundoMenu(TELA telinha, ALLEGRO_BITMAP *logo) {
 }
 
 /* Tela de escolha entre servidor e cliente (botões lado a lado).
- * Retorna 0 = servidor, 1 = cliente, -1 = janela fechada (sair). */
+ * Retorna 0 = servidor, 1 = cliente, 2 = ver recordes, -1 = janela fechada (sair). */
 int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, const char *ip_host) {
     ALLEGRO_FONT *fTitulo = fontePixel(28);
     ALLEGRO_FONT *fBotao  = fontePixel(20);
@@ -64,6 +64,10 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
     const float total = 2 * bw + gap;
     const float bx[2] = { (telinha.x - total) / 2.0f, (telinha.x - total) / 2.0f + bw + gap };
     const float by = telinha.y * 0.5f;
+
+    /* botão dos recordes: centralizado, abaixo da dica "Inicie o servidor antes do cliente" */
+    const float rw = 360, rh = 70;
+    const float rx = (telinha.x - rw) / 2.0f, ry = by + bh + 90;
 
     const char *rotulos[2] = { "Servidor (Adivinhar)", "Cliente (Desenhar)" };
     char sub[2][64];
@@ -127,6 +131,7 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
             hover = -1;
             for (int i = 0; i < 2; i++)
                 if (dentro(ev.mouse.x, ev.mouse.y, bx[i], by, bw, bh)) hover = i;
+            if (dentro(ev.mouse.x, ev.mouse.y, rx, ry, rw, rh)) hover = 2;   /* Recordes */
 
             if (ev.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && ev.mouse.button == 1 && hover != -1) {
                 resultado = hover;
@@ -158,6 +163,10 @@ int menuEscolha(TELA telinha, ALLEGRO_EVENT_QUEUE *fila, ALLEGRO_BITMAP *logo, c
 
             al_draw_text(fPeq, VERDE_TXT, telinha.x / 2.0f, by + bh + 40,
                          ALLEGRO_ALIGN_CENTRE, "Inicie o servidor antes do cliente");
+
+            desenharBotao(rx, ry, rw, rh, hover == 2, VERDE_FUNDO, VERDE_HOVER);
+            al_draw_text(fBotao, PRETO_TXT, telinha.x / 2.0f, ry + (rh - altB) / 2,
+                         ALLEGRO_ALIGN_CENTRE, "Recordes");
 
             if (abim) {
                 float corte_x = abim_frame.atual * abim_frame.largura;
