@@ -15,7 +15,7 @@ O jogo funciona de forma cooperativa entre dois jogadores conectados na mesma re
 
 ---
 
-## 🛠️ Arquitetura e Tecnologias
+## 🛠️ Arquitetura e Tecnologias  
 
 O projeto foi construído inteiramente em baixo nível para explorar conceitos fundamentais de redes de computadores, concorrência e computação gráfica:
 
